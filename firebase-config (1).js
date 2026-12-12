@@ -1,0 +1,10 @@
+// MEFLUE Firebase web config (safe to be public; Firestore rules protect the data)
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBtcqTzZvf4rq8mfzE5OSaquh2tPk2BLKs",
+  authDomain: "meflue.firebaseapp.com",
+  projectId: "meflue",
+  storageBucket: "meflue.firebasestorage.app",
+  messagingSenderId: "765565815573",
+  appId: "1:765565815573:web:c39baeb0e0b141beaef71c",
+  measurementId: "G-0PJDGFDFEF"
+};
