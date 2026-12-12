@@ -8,8 +8,8 @@ const FILES = [
   "./script.js",
   "./manifest.json",
   "./assets/v1.png",
-  "./assets/icon-192.png",
-  "./assets/icon-512.png"
+  ".icon-192.png",
+  ".icon-512.png"
 ];
 
 self.addEventListener("install", event => {
