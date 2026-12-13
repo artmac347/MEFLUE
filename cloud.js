@@ -1,9 +1,10 @@
-/* MEFLUE cloud: Firebase Auth + Firestore (real accounts, shared posts).
+/* MEFLUE cloud: Firebase Auth + Firestore (real accounts, shared posts,
+   online profiles and follows).
    If firebase-config.js is not filled in, the app keeps running in local demo mode. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, orderBy, limit, onSnapshot, addDoc, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, serverTimestamp }
+import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const cfg = window.FIREBASE_CONFIG;
@@ -33,13 +34,21 @@ function start() {
   const app = initializeApp(cfg);
   const auth = getAuth(app);
   const db = getFirestore(app);
-  let user = null, unsub = null, registering = false;
+  let user = null, unsubs = [], registering = false, warned = false;
 
   const run = async fn => { try { await fn(); } catch (e) { alert(friendly(e)); } };
+  // isang alert lang kahit sunod-sunod ang error ng listeners
+  const report = e => {
+    if (warned) return;
+    warned = true;
+    alert(friendly(e));
+    setTimeout(() => { warned = false; }, 4000);
+  };
   const ref = post => doc(db, "posts", post._id);
 
   window.cloud = {
     ready: true,
+    uid: () => (user ? user.uid : null),
     signOut: () => signOut(auth),
     create: text => run(() => addDoc(collection(db, "posts"), {
       uid: user.uid, username: activeUsername, content: text,
@@ -49,35 +58,97 @@ function start() {
       likedBy: post.liked ? arrayRemove(user.uid) : arrayUnion(user.uid)
     })),
     comment: (post, text) => run(() => updateDoc(ref(post), {
-      comments: arrayUnion({ uid: user.uid, username: activeUsername, text })
+      comments: arrayUnion({ uid: user.uid, username: activeUsername, text, at: Date.now() })
     })),
-    remove: post => run(() => deleteDoc(ref(post)))
+    remove: post => run(() => deleteDoc(ref(post))),
+    // follow = isang dokumento sa "follows": <myUid>_<targetUid>
+    toggleFollow: (targetUid, isOn) => run(() => {
+      const r = doc(db, "follows", user.uid + "_" + targetUid);
+      return isOn
+        ? deleteDoc(r)
+        : setDoc(r, { follower: user.uid, target: targetUid, createdAt: serverTimestamp() });
+    }),
+    saveProfile: p => run(() => updateDoc(doc(db, "users", user.uid), {
+      displayName: p.displayName, bio: p.bio || "", photo: p.photo || ""
+    }))
   };
 
+  // Ang "Save" ng Edit Profile / larawan ay mapupunta na sa Firestore
+  window.saveProfile = () => window.cloud.saveProfile(profileData);
+
+  // Gumawa ng profile doc kung wala pa (unang login ng account)
+  async function ensureProfile(u) {
+    const r = doc(db, "users", u.uid);
+    const snap = await getDoc(r);
+    if (snap.exists()) return;
+    const name = (u.displayName || (u.email || "user").split("@")[0]).slice(0, 30);
+    await setDoc(r, {
+      username: name, displayName: name,
+      bio: "Welcome to my MEFLUE profile. 💜", photo: "",
+      createdAt: serverTimestamp()
+    });
+  }
+
   function listen() {
-    if (unsub) return;
-    const q = query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(100));
-    unsub = onSnapshot(q, snap => {
-      MEFLUE.setPosts(snap.docs.map(d => {
-        const x = d.data(), likedBy = x.likedBy || [];
-        return {
-          id: x.createdAt ? x.createdAt.toMillis() : Date.now(),
-          _id: d.id, uid: x.uid, username: x.username, time: "",
-          content: x.content, likes: likedBy.length,
-          liked: user ? likedBy.includes(user.uid) : false,
-          comments: x.comments || []
+    if (unsubs.length) return;
+    const myUid = user.uid;
+
+    // posts
+    unsubs.push(onSnapshot(
+      query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(100)),
+      snap => {
+        MEFLUE.setPosts(snap.docs.map(d => {
+          const x = d.data(), likedBy = x.likedBy || [];
+          return {
+            id: x.createdAt ? x.createdAt.toMillis() : Date.now(),
+            _id: d.id, uid: x.uid, username: x.username, time: "",
+            content: x.content, likes: likedBy.length,
+            liked: user ? likedBy.includes(user.uid) : false,
+            comments: x.comments || []
+          };
+        }));
+      }, report));
+
+    // mga user (profile ng lahat, para sa Explore at sa litrato sa posts)
+    unsubs.push(onSnapshot(collection(db, "users"), snap => {
+      const map = {};
+      snap.docs.forEach(d => { map[d.id] = d.data(); });
+      const me = map[myUid];
+      if (me) {
+        profileData = {
+          displayName: me.displayName || activeUsername,
+          bio: me.bio || "",
+          photo: me.photo || ""
         };
-      }));
-    }, e => alert(friendly(e)));
+        currentUsername.textContent = profileData.displayName;
+      }
+      MEFLUE.setUsers(map);
+    }, report));
+
+    // sino ang sinusundan ko
+    unsubs.push(onSnapshot(
+      query(collection(db, "follows"), where("follower", "==", myUid)),
+      snap => MEFLUE.setFollowing(snap.docs.map(d => d.data().target)), report));
+
+    // ilan ang sumusunod sa akin
+    unsubs.push(onSnapshot(
+      query(collection(db, "follows"), where("target", "==", myUid)),
+      snap => MEFLUE.setFollowers(snap.size), report));
+  }
+
+  function stopListening() {
+    unsubs.forEach(fn => { try { fn(); } catch (e) { /* ignore */ } });
+    unsubs = [];
   }
 
   function enter(u) {
     user = u;
-    activeUsername = u.displayName || (u.email || "user").split("@")[0];
-    profileData = loadProfile();
+    activeUsername = (u.displayName || (u.email || "user").split("@")[0]).slice(0, 30);
+    profileData = { displayName: activeUsername, bio: "Welcome to my MEFLUE profile. 💜", photo: "" };
     currentUsername.textContent = profileData.displayName;
     authScreen.hidden = true; feedScreen.hidden = false;
     listen();
+    ensureProfile(u).catch(report);
     MEFLUE.afterLogin();
   }
 
@@ -85,7 +156,8 @@ function start() {
     if (registering) return;
     if (u) { enter(u); return; }
     user = null;
-    if (unsub) { unsub(); unsub = null; }
+    stopListening();
+    MEFLUE.reset();
     MEFLUE.setPosts([]);
     feedScreen.hidden = true; authScreen.hidden = false;
     passwordInput.value = "";
@@ -101,7 +173,7 @@ function start() {
       if (currentMode === "register") {
         registering = true;
         const cred = await createUserWithEmailAndPassword(auth, email, pass);
-        await updateProfile(cred.user, { displayName: usernameInput.value.trim() });
+        await updateProfile(cred.user, { displayName: usernameInput.value.trim().slice(0, 30) });
         registering = false;
         enter(auth.currentUser);
       } else {

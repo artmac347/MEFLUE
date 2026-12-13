@@ -13,6 +13,12 @@
   let exploreQuery = "";
   const openComments = new Set();
   const cloud = () => (window.cloud && window.cloud.ready ? window.cloud : null);
+  let usersByUid = {};
+  let followersCount = 0;
+  const dname = (uid, fallback) => (uid && usersByUid[uid] && usersByUid[uid].displayName) || fallback;
+  const fkey = p => (cloud() && p.uid) ? p.uid : p.username;
+  // Larawan galing sa ibang user: JPEG data URL lang ang tinatanggap
+  const safePhoto = s => (typeof s === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s)) ? s : "";
 
   function ago(ts) {
     const s = Math.floor((Date.now() - ts) / 1000);
@@ -36,11 +42,14 @@
     b.hidden = !n; b.textContent = n > 9 ? "9+" : n;
   }
 
-  function paint(el, name) {
-    const photo = name === activeUsername && profileData && profileData.photo;
+  function paint(el, name, uid) {
+    let photo = "";
+    if (uid && usersByUid[uid]) photo = safePhoto(usersByUid[uid].photo);
+    else if (name === activeUsername && profileData) photo = safePhoto(profileData.photo);
+    const label = dname(uid, name);
     el.classList.toggle("has-photo", !!photo);
-    el.style.backgroundImage = photo ? `url(${profileData.photo})` : "";
-    el.textContent = photo ? "" : (name || "?").charAt(0).toUpperCase();
+    el.style.backgroundImage = photo ? `url(${photo})` : "";
+    el.textContent = photo ? "" : (label || "?").charAt(0).toUpperCase();
   }
 
   // ---------- sheets ----------
@@ -50,31 +59,38 @@
     el.addEventListener("click", () => closeSheet(el.dataset.close)));
 
   // ---------- follow ----------
-  function toggleFollow(name) {
+  function toggleFollow(name, uid) {
+    const c = cloud();
+    if (c && uid) {
+      const on = following.includes(uid);
+      c.toggleFollow(uid, on);
+      log(on ? "➖" : "➕", (on ? "You unfollowed " : "You followed ") + dname(uid, name));
+      return;
+    }
     const i = following.indexOf(name);
     if (i === -1) { following.push(name); log("➕", "You followed " + name); }
     else { following.splice(i, 1); log("➖", "You unfollowed " + name); }
     save("meflue_following", following);
     refresh();
   }
-  function followBtn(name) {
-    const on = following.includes(name);
+  function followBtn(name, uid) {
+    const on = following.includes((cloud() && uid) ? uid : name);
     const b = createElement("button", "follow-btn" + (on ? " on" : ""), on ? "Following" : "+ Follow");
     b.type = "button";
-    b.addEventListener("click", () => toggleFollow(name));
+    b.addEventListener("click", () => toggleFollow(name, uid));
     return b;
   }
 
   // ---------- post card ----------
   function buildPost(post) {
-    const mine = post.username === activeUsername;
+    const mine = (cloud() && post.uid) ? post.uid === cloud().uid() : post.username === activeUsername;
     const card = createElement("article", "post-card");
     const header = createElement("div", "post-header");
-    const avatar = createElement("div", "avatar"); paint(avatar, post.username);
+    const avatar = createElement("div", "avatar"); paint(avatar, post.username, post.uid);
     const info = createElement("div");
-    info.append(createElement("strong", "", post.username),
+    info.append(createElement("strong", "", dname(post.uid, post.username)),
       createElement("p", "", post.id > 1e12 ? ago(post.id) : post.time));
-    header.append(avatar, info, mine ? createElement("span", "post-time", "You") : followBtn(post.username));
+    header.append(avatar, info, mine ? createElement("span", "post-time", "You") : followBtn(post.username, post.uid));
 
     const content = createElement("div", "post-content", post.content);
     const actions = createElement("div", "post-actions");
@@ -112,7 +128,7 @@
     const list = createElement("div", "comment-list");
     post.comments.forEach(c => {
       const item = createElement("div", "comment-item");
-      item.append(createElement("strong", "", c.username), document.createTextNode(c.text));
+      item.append(createElement("strong", "", dname(c.uid, c.username)), document.createTextNode(c.text));
       list.append(item);
     });
     const form = createElement("form", "comment-form");
@@ -147,7 +163,7 @@
   renderPosts = function () {
     const box = $("postsContainer"); box.replaceChildren();
     let list = posts.slice();
-    if (filterMode === "following") list = list.filter(p => following.includes(p.username));
+    if (filterMode === "following") list = list.filter(p => following.includes(fkey(p)));
     if (filterMode === "latest") list.sort((a, b) => b.id - a.id);
     if (!list.length) {
       box.append(createElement("div", "no-posts", filterMode === "following"
@@ -166,17 +182,27 @@
   // ---------- explore ----------
   function renderExplore() {
     const q = exploreQuery.trim().toLowerCase();
-    const names = [...new Set(posts.map(p => p.username))]
-      .filter(n => n !== activeUsername && n.toLowerCase().includes(q));
+    const c = cloud();
+    let people;
+    if (c) {
+      people = Object.keys(usersByUid)
+        .filter(uid => uid !== c.uid())
+        .map(uid => ({ uid, name: usersByUid[uid].displayName || usersByUid[uid].username || "User", handle: usersByUid[uid].username || "" }))
+        .filter(p => p.name.toLowerCase().includes(q) || p.handle.toLowerCase().includes(q));
+    } else {
+      people = [...new Set(posts.map(p => p.username))]
+        .filter(n => n !== activeUsername && n.toLowerCase().includes(q))
+        .map(n => ({ uid: null, name: n, handle: n }));
+    }
     const pl = $("peopleList"); pl.replaceChildren();
-    if (!names.length) pl.append(createElement("div", "no-posts", "No people found."));
-    names.forEach(n => {
+    if (!people.length) pl.append(createElement("div", "no-posts", "No people found."));
+    people.forEach(p => {
       const row = createElement("div", "person-row");
-      const av = createElement("div", "avatar", n.charAt(0).toUpperCase());
+      const av = createElement("div", "avatar"); paint(av, p.handle || p.name, p.uid);
       const info = createElement("div");
-      info.append(createElement("strong", "", n),
-        createElement("p", "", posts.filter(p => p.username === n).length + " posts"));
-      row.append(av, info, followBtn(n));
+      const count = posts.filter(x => p.uid ? x.uid === p.uid : x.username === p.name).length;
+      info.append(createElement("strong", "", p.name), createElement("p", "", count + " posts"));
+      row.append(av, info, followBtn(p.handle || p.name, p.uid));
       pl.append(row);
     });
     $("explorePostsTitle").textContent = q ? "Results" : "Trending posts";
@@ -207,9 +233,9 @@
     save("meflue_activity", activity); updateBadge();
   }
   function renderActivity() {
-    const myPosts = posts.filter(p => p.username === activeUsername).length;
+    const myPosts = posts.filter(isMine).length;
     const likes = posts.filter(p => p.liked).length;
-    const comments = posts.reduce((n, p) => n + p.comments.filter(c => c.username === activeUsername).length, 0);
+    const comments = posts.reduce((n, p) => n + p.comments.filter(c => (c.uid && cloud()) ? c.uid === cloud().uid() : c.username === activeUsername).length, 0);
     const box = $("activityStats"); box.replaceChildren();
     [["Posts", myPosts], ["Likes given", likes], ["Comments", comments]].forEach(([l, v]) => {
       const c = createElement("div", "act-card");
@@ -258,7 +284,7 @@
     if (visible("explorePage")) renderExplore();
     if (visible("activityPage")) renderActivity();
     if (visible("profilePage")) renderProfile();
-    const mine = document.querySelector(".my-avatar"); if (mine) paint(mine, activeUsername);
+    const mine = document.querySelector(".my-avatar"); if (mine) paint(mine, activeUsername, cloud() ? cloud().uid() : null);
     updateBadge();
   }
 
@@ -279,10 +305,12 @@
   renderProfile = function () {
     _renderProfile();
     const av = $("profileAvatar");
-    if (profileData.photo) {
-      av.classList.add("has-photo"); av.style.backgroundImage = `url(${profileData.photo})`; av.textContent = "";
+    const myPhoto = safePhoto(profileData.photo);
+    if (myPhoto) {
+      av.classList.add("has-photo"); av.style.backgroundImage = `url(${myPhoto})`; av.textContent = "";
     } else { av.classList.remove("has-photo"); av.style.backgroundImage = ""; }
     const stats = document.querySelectorAll(".profile-stats .stat-item strong");
+    if (stats[1]) stats[1].textContent = cloud() ? followersCount : 0;
     if (stats[2]) stats[2].textContent = following.length;
     $("currentUsername").textContent = profileData.displayName;
   };
@@ -299,7 +327,9 @@
         const S = 256, c = document.createElement("canvas"); c.width = c.height = S;
         const side = Math.min(img.width, img.height);
         c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S);
-        profileData.photo = c.toDataURL("image/jpeg", 0.85);
+        let q = 0.85, data = c.toDataURL("image/jpeg", q);
+        while (data.length > 120000 && q > 0.3) { q -= 0.15; data = c.toDataURL("image/jpeg", q); }
+        profileData.photo = data;
         saveProfile(); log("📷", "You updated your profile photo"); refresh();
       };
       img.onerror = () => alert("Could not read that image.");
@@ -370,7 +400,12 @@
 
   window.MEFLUE = {
     setPosts(arr) { posts.length = 0; arr.forEach(p => posts.push(p)); refresh(); },
-    afterLogin() { showPage("home"); setFilter("foryou"); refresh(); }
+    afterLogin() { showPage("home"); setFilter("foryou"); refresh(); },
+    refresh,
+    setUsers(map) { usersByUid = map || {}; refresh(); },
+    setFollowing(arr) { following = Array.isArray(arr) ? arr : []; refresh(); },
+    setFollowers(n) { followersCount = Number(n) || 0; refresh(); },
+    reset() { usersByUid = {}; following = []; followersCount = 0; }
   };
 
   updateBadge();
