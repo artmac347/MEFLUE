@@ -18,6 +18,55 @@
   let notifs = [];
   let chats = [];
   let freshIds = new Set();
+  let notifsLoaded = false, chatsLoaded = false, composeImage = "";
+
+  // ---------- tunog ----------
+  let audioCtx = null;
+  const soundOn = () => load("meflue_sound", true) !== false;
+  function unlockAudio() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (e) { /* ignore */ }
+  }
+  ["click", "touchstart"].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
+  function beep() {
+    if (!soundOn() || !audioCtx) return;
+    try {
+      const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(880, t); o.frequency.setValueAtTime(1175, t + 0.09);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t); o.stop(t + 0.27);
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------- litrato sa post: paliitin bago i-upload ----------
+  function resizeImage(file, cb) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let k = Math.min(1, 900 / Math.max(img.width, img.height));
+        for (let tries = 0; tries < 8; tries++) {
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          let q = 0.8, data = c.toDataURL("image/jpeg", q);
+          while (data.length > 140000 && q > 0.35) { q -= 0.1; data = c.toDataURL("image/jpeg", q); }
+          if (data.length <= 145000) { cb(data); return; }
+          k *= 0.8;
+        }
+        cb("");
+      };
+      img.onerror = () => cb("");
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
   const dname = (uid, fallback) => (uid && usersByUid[uid] && usersByUid[uid].displayName) || fallback;
   const fkey = p => (cloud() && p.uid) ? p.uid : p.username;
   // Larawan galing sa ibang user: JPEG data URL lang ang tinatanggap
@@ -43,6 +92,8 @@
     const b = $("notifBadge"); if (!b) return;
     const n = cloud() ? notifs.filter(x => !x.read).length : activity.filter(a => !a.read).length;
     b.hidden = !n; b.textContent = n > 9 ? "9+" : n;
+    const total = n + (cloud() ? chats.filter(c => c.unread).length : 0);
+    document.title = (total ? "(" + total + ") " : "") + "MEFLUE - Connect & Share";
   }
 
   function paint(el, name, uid) {
@@ -162,7 +213,11 @@
       if (area.classList.contains("open")) input.focus();
     });
 
-    card.append(header, content, actions, area);
+    const imgSrc = safePhoto(post.image);
+    if (imgSrc) {
+      const pic = createElement("img", "post-img"); pic.src = imgSrc; pic.alt = "Post photo"; pic.loading = "lazy";
+      card.append(header, content, pic, actions, area);
+    } else card.append(header, content, actions, area);
     return card;
   }
 
@@ -294,15 +349,27 @@
   $("composeForm").addEventListener("submit", e => {
     e.preventDefault();
     const t = $("composeInput").value.trim(); if (!t) return;
-    if (cloud()) cloud().create(t);
+    if (cloud()) cloud().create(t, composeImage);
     else {
-      posts.unshift({ id: Date.now(), username: activeUsername, time: "Just now", content: t, likes: 0, liked: false, comments: [] });
+      posts.unshift({ id: Date.now(), username: activeUsername, time: "Just now", content: t, likes: 0, liked: false, comments: [], image: composeImage });
       savePosts();
     }
     log("📝", "You published a post");
+    composeImage = ""; $("composePreview").hidden = true;
     $("composeInput").value = ""; $("composeCount").textContent = "0 / 500";
     closeSheet("composeSheet"); setFilter("foryou"); showPage("home"); refresh();
   });
+  $("composePhotoBtn").addEventListener("click", () => $("composeFile").click());
+  $("composeFile").addEventListener("change", e => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    if (!f.type.startsWith("image/")) { alert("Please choose an image."); return; }
+    resizeImage(f, d => {
+      if (!d) { alert("That image is too big. Try another one."); return; }
+      composeImage = d; $("composeImg").src = d; $("composePreview").hidden = false;
+    });
+  });
+  $("composeImgRemove").addEventListener("click", () => { composeImage = ""; $("composePreview").hidden = true; });
   $("postForm").addEventListener("submit", () => {
     if ($("postInput").value.trim()) log("📝", "You published a post");
   }, true);
@@ -530,12 +597,28 @@
     b.addEventListener("click", () => { save("meflue_theme", b.dataset.theme); applyTheme(); }));
   applyTheme();
 
-  $("settingsBtn").addEventListener("click", () => { $("newUsername").value = activeUsername; showPage("settings"); });
+  function applySound() {
+    const on = soundOn();
+    document.querySelectorAll("#soundSeg button").forEach(b => b.classList.toggle("active", (b.dataset.sound === "on") === on));
+  }
+  document.querySelectorAll("#soundSeg button").forEach(b => b.addEventListener("click", () => {
+    save("meflue_sound", b.dataset.sound === "on"); applySound(); unlockAudio();
+    if (b.dataset.sound === "on") beep();
+  }));
+  applySound();
+
+  $("settingsBtn").addEventListener("click", () => { $("newUsername").value = cloud() ? profileData.displayName : activeUsername; showPage("settings"); });
   $("settingsBack").addEventListener("click", () => showPage("profile"));
 
   $("usernameForm").addEventListener("submit", e => {
     e.preventDefault();
-    if (cloud()) { alert("Changing username for online accounts is coming soon."); return; }
+    if (cloud()) {
+      const nm = $("newUsername").value.trim().slice(0, 30);
+      if (!nm) return;
+      profileData.displayName = nm;
+      saveProfile(); log("✏️", "You changed your name to " + nm);
+      alert("Name updated!"); return;
+    }
     const n = $("newUsername").value.trim();
     const old = activeUsername;
     if (!n || n === old) return;
@@ -566,17 +649,28 @@
     setFollowing(arr) { following = Array.isArray(arr) ? arr : []; refresh(); },
     setFollowers(n) { followersCount = Number(n) || 0; refresh(); },
     setNotifs(a) {
+      const before = notifs.filter(n => !n.read).length;
       notifs = (a || []).sort((x, y) => y.ts - x.ts);
+      if (notifsLoaded && notifs.filter(n => !n.read).length > before) beep();
+      notifsLoaded = true;
       updateBadge();
       if ($("notifSheet") && !$("notifSheet").hidden) renderNotifSheet();
     },
-    setChats(a) { chats = a || []; if (window.MEFLUE.onChats) window.MEFLUE.onChats(chats); },
+    setChats(a) {
+      const prev = new Map(chats.filter(c => c.unread).map(c => [c.id, c.ts]));
+      chats = a || [];
+      if (chatsLoaded && chats.some(c => c.unread && prev.get(c.id) !== c.ts)) beep();
+      chatsLoaded = true;
+      updateBadge();
+      if (window.MEFLUE.onChats) window.MEFLUE.onChats(chats);
+    },
     getChats: () => chats,
     users: () => usersByUid,
     paint, ago, openUser,
     showPage: p => showPage(p),
     reset() {
       usersByUid = {}; following = []; followersCount = 0; notifs = []; chats = [];
+      notifsLoaded = false; chatsLoaded = false;
       updateBadge();
       if (window.MEFLUE.closeChat) window.MEFLUE.closeChat();
       if (window.MEFLUE.onChats) window.MEFLUE.onChats([]);

@@ -5,6 +5,7 @@
   const M = () => window.MEFLUE;
   const cloud = () => (window.cloud && window.cloud.ready ? window.cloud : null);
   let unsubChat = null, openOther = null, pick = false, markedFor = "";
+  let lastArr = [], currentCid = "", typingTimer = null, lastTypingSent = 0;
 
   const nameOf = uid => {
     const u = M().users()[uid] || {};
@@ -66,10 +67,39 @@
   }
 
   // ---------- usapan (chat view) ----------
+  const chatInfo = () => M().getChats().find(x => x.id === currentCid) || {};
+
+  function paintTyping() {
+    const t = $("chatTyping"); if (!t) return;
+    const ts = chatInfo().otherTyping || 0, age = Date.now() - ts;
+    const on = ts > 0 && age < 5000 && age > -60000;
+    t.hidden = !on;
+    clearTimeout(typingTimer);
+    if (on) typingTimer = setTimeout(paintTyping, Math.max(300, 5000 - age + 50));
+  }
+
+  function paintMsgs() {
+    const c = cloud(), box = $("chatMsgs");
+    if (!c || !box || !openOther) return;
+    const info = chatInfo();
+    box.replaceChildren();
+    if (!lastArr.length) box.append(createElement("div", "no-posts", "Say hi to " + nameOf(openOther) + " 👋"));
+    let lastMine = -1;
+    lastArr.forEach((m, i) => { if (m.from === c.uid()) lastMine = i; });
+    lastArr.forEach((m, i) => {
+      const mine = m.from === c.uid();
+      const b = createElement("div", "bubble " + (mine ? "me" : "them"));
+      const seen = mine && i === lastMine && (info.otherSeen || 0) >= m.ts;
+      b.append(createElement("span", "", m.text), createElement("small", "", M().ago(m.ts) + (seen ? " · Seen" : "")));
+      box.append(b);
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
   function closeChat() {
     if (unsubChat) { unsubChat(); unsubChat = null; }
     const v = $("chatView"); if (v) v.remove();
-    openOther = null;
+    openOther = null; lastArr = []; clearTimeout(typingTimer);
     document.body.style.overflow = "";
     updateBadge();
   }
@@ -80,6 +110,7 @@
     closeChat();
     openOther = uid; markedFor = "";
     const cid = c.chat.id(uid);
+    currentCid = cid; lastArr = []; lastTypingSent = 0;
 
     const view = createElement("div", "chat-view"); view.id = "chatView";
     const head = createElement("div", "chat-head");
@@ -88,14 +119,21 @@
     const av = createElement("div", "avatar"); M().paint(av, nameOf(uid), uid);
     const nm = createElement("strong", "", nameOf(uid));
     [av, nm].forEach(el => { el.style.cursor = "pointer"; el.addEventListener("click", () => M().openUser(uid)); });
-    head.append(back, av, nm);
+    const who = createElement("div", "who");
+    const typ = createElement("small", "chat-typing", "typing…"); typ.id = "chatTyping"; typ.hidden = true;
+    who.append(nm, typ);
+    head.append(back, av, who);
 
-    const box = createElement("div", "chat-msgs");
+    const box = createElement("div", "chat-msgs"); box.id = "chatMsgs";
     const form = createElement("form", "chat-form");
     const input = createElement("input");
     input.type = "text"; input.placeholder = "Message..."; input.maxLength = 500; input.autocomplete = "off";
     const send = createElement("button", "", "Send"); send.type = "submit";
     form.append(input, send);
+    input.addEventListener("input", () => {
+      const now = Date.now();
+      if (now - lastTypingSent > 2500) { lastTypingSent = now; c.chat.typing(cid); }
+    });
     form.addEventListener("submit", e => {
       e.preventDefault();
       const t = input.value.trim(); if (!t) return;
@@ -109,14 +147,7 @@
     document.body.style.overflow = "hidden";
 
     unsubChat = c.chat.watch(cid, arr => {
-      box.replaceChildren();
-      if (!arr.length) box.append(createElement("div", "no-posts", "Say hi to " + nameOf(uid) + " 👋"));
-      arr.forEach(m => {
-        const b = createElement("div", "bubble " + (m.from === c.uid() ? "me" : "them"));
-        b.append(createElement("span", "", m.text), createElement("small", "", M().ago(m.ts)));
-        box.append(b);
-      });
-      box.scrollTop = box.scrollHeight;
+      lastArr = arr; paintMsgs(); paintTyping();
       const last = arr[arr.length - 1];
       if (last && last.from !== c.uid() && markedFor !== last.id) { markedFor = last.id; c.chat.markSeen(cid); }
     });
@@ -134,6 +165,7 @@
     renderMessages, openChat, closeChat,
     onChats() {
       updateBadge();
+      if (openOther) { paintMsgs(); paintTyping(); }
       if ($("messagesPage") && !$("messagesPage").hidden) renderMessages();
     }
   });

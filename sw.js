@@ -1,6 +1,6 @@
 // MEFLUE service worker: network-first, so updates show right away,
 // with cache fallback so the app still opens offline.
-const CACHE = "meflue-v4";
+const CACHE = "meflue-v5";
 const FILES = [
   "./",
   "./index.html",

@@ -62,10 +62,10 @@ function start() {
     ready: true,
     uid: () => (user ? user.uid : null),
     signOut: () => signOut(auth),
-    create: text => run(() => addDoc(collection(db, "posts"), {
+    create: (text, image) => run(() => addDoc(collection(db, "posts"), Object.assign({
       uid: user.uid, username: activeUsername, content: text,
       likedBy: [], comments: [], createdAt: serverTimestamp()
-    })),
+    }, image ? { image } : {}))),
     toggleLike: post => run(async () => {
       const wasLiked = post.liked, nid = "like_" + post._id + "_" + user.uid;
       await updateDoc(ref(post), {
@@ -109,6 +109,9 @@ function start() {
           from: user.uid, text, createdAt: serverTimestamp()
         });
       }),
+      typing: cid => {
+        updateDoc(doc(db, "chats", cid), { ["typing." + user.uid]: Date.now() }).catch(() => {});
+      },
       markSeen: cid => {
         updateDoc(doc(db, "chats", cid), { ["seen." + user.uid]: serverTimestamp() }).catch(() => {});
       },
@@ -163,7 +166,8 @@ function start() {
             _id: d.id, uid: x.uid, username: x.username, time: "",
             content: x.content, likes: likedBy.length,
             liked: user ? likedBy.includes(user.uid) : false,
-            comments: x.comments || []
+            comments: x.comments || [],
+            image: typeof x.image === "string" ? x.image : ""
           };
         }));
       }, report));
@@ -210,11 +214,15 @@ function start() {
       query(collection(db, "chats"), where("members", "array-contains", myUid)),
       snap => MEFLUE.setChats(snap.docs.map(d => {
         const x = d.data();
-        const seen = x.seen && x.seen[myUid] && x.seen[myUid].toMillis ? x.seen[myUid].toMillis() : 0;
+        const other = (x.members || []).find(m => m !== myUid);
+        const ms = v => (v && v.toMillis ? v.toMillis() : 0);
+        const seen = ms(x.seen && x.seen[myUid]);
         const ts = x.lastAt ? x.lastAt.toMillis() : Date.now();
         return {
-          id: d.id, other: (x.members || []).find(m => m !== myUid), last: x.lastMessage || "",
-          lastFrom: x.lastFrom, ts, unread: x.lastFrom !== myUid && ts > seen
+          id: d.id, other, last: x.lastMessage || "",
+          lastFrom: x.lastFrom, ts, unread: x.lastFrom !== myUid && ts > seen,
+          otherSeen: ms(x.seen && x.seen[other]),
+          otherTyping: Number(x.typing && x.typing[other]) || 0
         };
       })), report));
   }
