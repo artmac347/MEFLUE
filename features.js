@@ -15,6 +15,9 @@
   const cloud = () => (window.cloud && window.cloud.ready ? window.cloud : null);
   let usersByUid = {};
   let followersCount = 0;
+  let notifs = [];
+  let chats = [];
+  let freshIds = new Set();
   const dname = (uid, fallback) => (uid && usersByUid[uid] && usersByUid[uid].displayName) || fallback;
   const fkey = p => (cloud() && p.uid) ? p.uid : p.username;
   // Larawan galing sa ibang user: JPEG data URL lang ang tinatanggap
@@ -38,7 +41,7 @@
 
   function updateBadge() {
     const b = $("notifBadge"); if (!b) return;
-    const n = activity.filter(a => !a.read).length;
+    const n = cloud() ? notifs.filter(x => !x.read).length : activity.filter(a => !a.read).length;
     b.hidden = !n; b.textContent = n > 9 ? "9+" : n;
   }
 
@@ -235,7 +238,35 @@
     if (!activity.length) box.append(createElement("div", "no-posts", "Nothing here yet. ✦"));
     activity.slice(0, 40).forEach(a => box.append(notifItem(a)));
   }
+  const NICON = { like: "♥", comment: "💬", follow: "➕" };
+  function notifText(n) {
+    const who = dname(n.from, n.fromName || "Someone");
+    if (n.type === "like") return who + " liked your post";
+    if (n.type === "comment") return who + " commented on your post" + (n.text ? ": “" + n.text + "”" : "");
+    if (n.type === "follow") return who + " started following you";
+    return who + " sent you a notification";
+  }
+  function renderNotifSheet() {
+    const box = $("notifList"); box.replaceChildren();
+    if (!notifs.length) { box.append(createElement("div", "no-posts", "No notifications yet. ✦")); return; }
+    notifs.slice(0, 50).forEach(n => {
+      const item = createElement("div", "notif-item" + ((!n.read || freshIds.has(n.id)) ? " unread" : ""));
+      const info = createElement("div");
+      info.append(createElement("p", "", notifText(n)), createElement("small", "", ago(n.ts)));
+      item.append(createElement("span", "notif-icon", NICON[n.type] || "🔔"), info);
+      item.style.cursor = "pointer";
+      item.addEventListener("click", () => { closeSheet("notifSheet"); openUser(n.from); });
+      box.append(item);
+    });
+  }
   function openNotifs() {
+    if (cloud()) {
+      const ids = notifs.filter(n => !n.read).map(n => n.id);
+      freshIds = new Set(ids);
+      renderNotifSheet(); openSheet("notifSheet");
+      if (ids.length) cloud().markNotifsRead(ids);
+      return;
+    }
     fillList($("notifList")); openSheet("notifSheet");
     activity.forEach(a => a.read = true);
     save("meflue_activity", activity); updateBadge();
@@ -277,13 +308,14 @@
   }, true);
 
   // ---------- pages / navigation ----------
-  const pages = { home: "homePage", explore: "explorePage", activity: "activityPage", profile: "profilePage", settings: "settingsPage" };
+  const pages = { home: "homePage", explore: "explorePage", activity: "activityPage", profile: "profilePage", settings: "settingsPage", messages: "messagesPage" };
   showPage = function (page) {
     Object.entries(pages).forEach(([k, id]) => { const el = $(id); if (el) el.hidden = k !== page; });
     document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.page === page));
     if (page === "profile") renderProfile();
     if (page === "explore") renderExplore();
     if (page === "activity") renderActivity();
+    if (page === "messages" && window.MEFLUE.renderMessages) window.MEFLUE.renderMessages();
     window.scrollTo(0, 0);
   };
   function visible(id) { const el = $(id); return el && !el.hidden; }
@@ -345,7 +377,12 @@
     paint(av, u.username || name, uid);
     const info = createElement("div");
     info.append(createElement("strong", "", name), createElement("p", "", "@" + (u.username || name)));
-    top.append(av, info, followBtn(u.username || name, uid));
+    const msg = createElement("button", "follow-btn", "💬"); msg.type = "button"; msg.style.marginLeft = "8px";
+    msg.addEventListener("click", () => {
+      openUid = null; closeSheet("userSheet");
+      if (window.MEFLUE.openChat) window.MEFLUE.openChat(uid);
+    });
+    top.append(av, info, followBtn(u.username || name, uid), msg);
     panel.append(top);
 
     panel.append(createElement("p", "profile-bio", u.bio || ""));
@@ -528,7 +565,22 @@
     setUsers(map) { usersByUid = map || {}; refresh(); },
     setFollowing(arr) { following = Array.isArray(arr) ? arr : []; refresh(); },
     setFollowers(n) { followersCount = Number(n) || 0; refresh(); },
-    reset() { usersByUid = {}; following = []; followersCount = 0; }
+    setNotifs(a) {
+      notifs = (a || []).sort((x, y) => y.ts - x.ts);
+      updateBadge();
+      if ($("notifSheet") && !$("notifSheet").hidden) renderNotifSheet();
+    },
+    setChats(a) { chats = a || []; if (window.MEFLUE.onChats) window.MEFLUE.onChats(chats); },
+    getChats: () => chats,
+    users: () => usersByUid,
+    paint, ago, openUser,
+    showPage: p => showPage(p),
+    reset() {
+      usersByUid = {}; following = []; followersCount = 0; notifs = []; chats = [];
+      updateBadge();
+      if (window.MEFLUE.closeChat) window.MEFLUE.closeChat();
+      if (window.MEFLUE.onChats) window.MEFLUE.onChats([]);
+    }
   };
 
   updateBadge();

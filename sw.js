@@ -1,12 +1,13 @@
 // MEFLUE service worker: network-first, so updates show right away,
 // with cache fallback so the app still opens offline.
-const CACHE = "meflue-v3";
+const CACHE = "meflue-v4";
 const FILES = [
   "./",
   "./index.html",
   "./style.css",
   "./script.js",
   "./features.js",
+  "./messenger.js",
   "./cloud.js",
   "./firebase-config.js",
   "./manifest.json",

@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, serverTimestamp }
+import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, serverTimestamp, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const cfg = window.FIREBASE_CONFIG;
@@ -46,6 +46,18 @@ function start() {
   };
   const ref = post => doc(db, "posts", post._id);
 
+  // Notification para sa ibang user (like / comment / follow). Tahimik kapag pumalya.
+  const notify = (to, type, id, extra) => {
+    if (!to || to === user.uid) return;
+    const data = Object.assign({
+      to, from: user.uid, fromName: activeUsername, type,
+      createdAt: serverTimestamp(), read: false
+    }, extra || {});
+    const p = id ? setDoc(doc(db, "notifications", id), data) : addDoc(collection(db, "notifications"), data);
+    p.catch(() => {});
+  };
+  const unnotify = id => { deleteDoc(doc(db, "notifications", id)).catch(() => {}); };
+
   window.cloud = {
     ready: true,
     uid: () => (user ? user.uid : null),
@@ -54,20 +66,59 @@ function start() {
       uid: user.uid, username: activeUsername, content: text,
       likedBy: [], comments: [], createdAt: serverTimestamp()
     })),
-    toggleLike: post => run(() => updateDoc(ref(post), {
-      likedBy: post.liked ? arrayRemove(user.uid) : arrayUnion(user.uid)
-    })),
-    comment: (post, text) => run(() => updateDoc(ref(post), {
-      comments: arrayUnion({ uid: user.uid, username: activeUsername, text, at: Date.now() })
-    })),
+    toggleLike: post => run(async () => {
+      const wasLiked = post.liked, nid = "like_" + post._id + "_" + user.uid;
+      await updateDoc(ref(post), {
+        likedBy: wasLiked ? arrayRemove(user.uid) : arrayUnion(user.uid)
+      });
+      if (wasLiked) unnotify(nid);
+      else notify(post.uid, "like", nid, { postId: post._id });
+    }),
+    comment: (post, text) => run(async () => {
+      await updateDoc(ref(post), {
+        comments: arrayUnion({ uid: user.uid, username: activeUsername, text, at: Date.now() })
+      });
+      notify(post.uid, "comment", null, { postId: post._id, text: text.slice(0, 100) });
+    }),
     remove: post => run(() => deleteDoc(ref(post))),
     // follow = isang dokumento sa "follows": <myUid>_<targetUid>
-    toggleFollow: (targetUid, isOn) => run(() => {
+    toggleFollow: (targetUid, isOn) => run(async () => {
       const r = doc(db, "follows", user.uid + "_" + targetUid);
-      return isOn
-        ? deleteDoc(r)
-        : setDoc(r, { follower: user.uid, target: targetUid, createdAt: serverTimestamp() });
+      const nid = "follow_" + user.uid + "_" + targetUid;
+      if (isOn) { await deleteDoc(r); unnotify(nid); }
+      else {
+        await setDoc(r, { follower: user.uid, target: targetUid, createdAt: serverTimestamp() });
+        notify(targetUid, "follow", nid);
+      }
     }),
+    markNotifsRead: ids => {
+      const b = writeBatch(db);
+      ids.forEach(i => b.update(doc(db, "notifications", i), { read: true }));
+      return b.commit().catch(() => {});
+    },
+    // Messenger: chats/<uidA_uidB (sorted)>/messages/<id>
+    chat: {
+      id: other => [user.uid, other].sort().join("_"),
+      send: (other, text) => run(async () => {
+        const members = [user.uid, other].sort(), cid = members.join("_");
+        await setDoc(doc(db, "chats", cid), {
+          members, lastMessage: text.slice(0, 100), lastAt: serverTimestamp(),
+          lastFrom: user.uid, seen: { [user.uid]: serverTimestamp() }
+        }, { merge: true });
+        await addDoc(collection(db, "chats", cid, "messages"), {
+          from: user.uid, text, createdAt: serverTimestamp()
+        });
+      }),
+      markSeen: cid => {
+        updateDoc(doc(db, "chats", cid), { ["seen." + user.uid]: serverTimestamp() }).catch(() => {});
+      },
+      watch: (cid, cb) => onSnapshot(
+        query(collection(db, "chats", cid, "messages"), orderBy("createdAt", "asc"), limit(200)),
+        snap => cb(snap.docs.map(d => {
+          const x = d.data();
+          return { id: d.id, from: x.from, text: x.text, ts: x.createdAt ? x.createdAt.toMillis() : Date.now() };
+        })), report)
+    },
     // ilan ang follower at following ng isang user (para sa profile ng iba)
     counts: async uid => {
       const [a, b] = await Promise.all([
@@ -142,6 +193,30 @@ function start() {
     unsubs.push(onSnapshot(
       query(collection(db, "follows"), where("target", "==", myUid)),
       snap => MEFLUE.setFollowers(snap.size), report));
+
+    // notifications para sa akin (galing sa ibang tao)
+    unsubs.push(onSnapshot(
+      query(collection(db, "notifications"), where("to", "==", myUid)),
+      snap => MEFLUE.setNotifs(snap.docs.map(d => {
+        const x = d.data();
+        return {
+          id: d.id, type: x.type, from: x.from, fromName: x.fromName || "",
+          text: x.text || "", ts: x.createdAt ? x.createdAt.toMillis() : Date.now(), read: !!x.read
+        };
+      })), report));
+
+    // mga usapan ko (Messenger)
+    unsubs.push(onSnapshot(
+      query(collection(db, "chats"), where("members", "array-contains", myUid)),
+      snap => MEFLUE.setChats(snap.docs.map(d => {
+        const x = d.data();
+        const seen = x.seen && x.seen[myUid] && x.seen[myUid].toMillis ? x.seen[myUid].toMillis() : 0;
+        const ts = x.lastAt ? x.lastAt.toMillis() : Date.now();
+        return {
+          id: d.id, other: (x.members || []).find(m => m !== myUid), last: x.lastMessage || "",
+          lastFrom: x.lastFrom, ts, unread: x.lastFrom !== myUid && ts > seen
+        };
+      })), report));
   }
 
   function stopListening() {

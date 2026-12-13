@@ -85,7 +85,7 @@
         <span>MEFLUE<span class="purple-dot">.</span></span>
       </div>
 
-      <div class="top-actions"><button class="icon-btn" id="settingsBtn" type="button" aria-label="Settings">⚙️</button><button class="icon-btn" id="notificationBtn"
+      <div class="top-actions"><button class="icon-btn" id="msgBtn" type="button" aria-label="Messages">✉️<i class="badge" id="msgBadge" hidden>0</i></button><button class="icon-btn" id="settingsBtn" type="button" aria-label="Settings">⚙️</button><button class="icon-btn" id="notificationBtn"
         aria-label="Notifications">🔔<i class="badge" id="notifBadge" hidden>0</i></button></div>
     </header>
 
@@ -279,6 +279,16 @@
   <button type="button" class="danger-btn" id="resetBtn">Reset all app data</button>
 </section>
 
+<!-- MESSAGES PAGE -->
+<section class="page-pad" id="messagesPage" hidden>
+  <div class="page-head"><h2>Messages</h2><button type="button" class="link-btn" id="newChatBtn">+ New</button></div>
+  <div id="newChatBox" hidden>
+    <input type="search" id="chatSearch" class="search-input" placeholder="Find someone to message...">
+    <div id="chatPeople"></div>
+  </div>
+  <div id="chatList"></div>
+</section>
+
     <!-- BOTTOM NAVIGATION -->
     <nav class="bottom-nav">
       <button class="nav-item active" data-page="home">
@@ -341,6 +351,7 @@
   <script src="firebase-config.js"></script>
   <script src="script.js"></script>
   <script src="features.js"></script>
+  <script src="messenger.js"></script>
   <script type="module" src="cloud.js"></script>
   <script>
     if ("serviceWorker" in navigator) {

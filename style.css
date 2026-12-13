@@ -936,3 +936,42 @@ button, .nav-item, .filter, .tab {
 [data-theme="light"] .bottom-nav,
 [data-theme="light"] .topbar { background: rgba(255, 255, 255, 0.97); }
 [data-theme="light"] .follow-btn.on { color: #6b21a8; }
+
+/* ===== Messenger ===== */
+.person-row small { margin-left: auto; opacity: .6; font-size: 11px; white-space: nowrap; }
+.person-row.unread strong { color: #fff; }
+.person-row.unread p { opacity: .95; font-weight: 600; }
+.chat-info { min-width: 0; flex: 1; }
+.chat-info p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unread-dot { width: 10px; height: 10px; border-radius: 50%; background: #a855f7; margin-left: 8px; flex-shrink: 0; }
+
+.chat-view {
+  position: fixed; inset: 0; height: 100dvh; max-width: 650px; margin: 0 auto;
+  z-index: 45; display: flex; flex-direction: column; background: var(--bg);
+}
+.chat-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 10px) 12px 10px;
+  border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.chat-head .avatar { width: 38px; height: 38px; font-size: 16px; }
+.chat-msgs { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+.bubble {
+  max-width: 78%; padding: 9px 13px; border-radius: 18px; font-size: 15px;
+  line-height: 1.35; word-break: break-word; display: flex; flex-direction: column; gap: 3px;
+}
+.bubble small { font-size: 10px; opacity: .65; }
+.bubble.me { align-self: flex-end; background: #9333ea; color: #fff; border-bottom-right-radius: 6px; }
+.bubble.them {
+  align-self: flex-start; background: var(--surface2); color: var(--text);
+  border: 1px solid var(--border); border-bottom-left-radius: 6px;
+}
+.chat-form {
+  display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border); background: var(--surface);
+}
+.chat-form input {
+  flex: 1; min-width: 0; padding: 12px 14px; border-radius: 22px; border: 1px solid var(--border);
+  background: var(--surface2); color: var(--text); font-size: 15px;
+}
+.chat-form button { border: 0; border-radius: 22px; padding: 0 18px; background: #9333ea; color: #fff; font-weight: 600; }
