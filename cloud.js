@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, serverTimestamp, writeBatch }
+import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const cfg = window.FIREBASE_CONFIG;
@@ -46,82 +46,82 @@ function start() {
   };
   const ref = post => doc(db, "posts", post._id);
 
-  // Notification para sa ibang user (like / comment / follow). Tahimik kapag pumalya.
-  const notify = (to, type, id, extra) => {
-    if (!to || to === user.uid) return;
-    const data = Object.assign({
-      to, from: user.uid, fromName: activeUsername, type,
-      createdAt: serverTimestamp(), read: false
-    }, extra || {});
-    const p = id ? setDoc(doc(db, "notifications", id), data) : addDoc(collection(db, "notifications"), data);
-    p.catch(() => {});
+  // Notification para sa ibang user (like / comment / follow). Tahimik kung pumalya.
+  const notify = (to, type, nid, post, text) => {
+    if (!user || !to || to === user.uid) return;
+    const data = {
+      to, from: user.uid, fromName: activeUsername.slice(0, 30), type,
+      postId: post ? post._id : "", text: (text || "").slice(0, 80),
+      read: false, createdAt: serverTimestamp()
+    };
+    const p = nid ? setDoc(doc(db, "notifications", nid), data) : addDoc(collection(db, "notifications"), data);
+    p.catch(() => { /* existing notification o hindi pinayagan: okay lang */ });
   };
-  const unnotify = id => { deleteDoc(doc(db, "notifications", id)).catch(() => {}); };
+  const chatId = other => [user.uid, other].sort().join("_");
+  const ms = t => (t && t.toMillis) ? t.toMillis() : Date.now();
 
   window.cloud = {
     ready: true,
     uid: () => (user ? user.uid : null),
     signOut: () => signOut(auth),
-    create: (text, image) => run(() => addDoc(collection(db, "posts"), Object.assign({
-      uid: user.uid, username: activeUsername, content: text,
-      likedBy: [], comments: [], createdAt: serverTimestamp()
-    }, image ? { image } : {}))),
+    create: (text, image) => run(() => {
+      const data = {
+        uid: user.uid, username: activeUsername, content: text || "",
+        likedBy: [], comments: [], createdAt: serverTimestamp()
+      };
+      if (image) data.image = image;   // JPEG data URL (na-compress na)
+      return addDoc(collection(db, "posts"), data);
+    }),
     toggleLike: post => run(async () => {
-      const wasLiked = post.liked, nid = "like_" + post._id + "_" + user.uid;
       await updateDoc(ref(post), {
-        likedBy: wasLiked ? arrayRemove(user.uid) : arrayUnion(user.uid)
+        likedBy: post.liked ? arrayRemove(user.uid) : arrayUnion(user.uid)
       });
-      if (wasLiked) unnotify(nid);
-      else notify(post.uid, "like", nid, { postId: post._id });
+      if (!post.liked) notify(post.uid, "like", "like_" + post._id + "_" + user.uid, post, post.content);
     }),
     comment: (post, text) => run(async () => {
       await updateDoc(ref(post), {
         comments: arrayUnion({ uid: user.uid, username: activeUsername, text, at: Date.now() })
       });
-      notify(post.uid, "comment", null, { postId: post._id, text: text.slice(0, 100) });
+      notify(post.uid, "comment", null, post, text);
     }),
     remove: post => run(() => deleteDoc(ref(post))),
     // follow = isang dokumento sa "follows": <myUid>_<targetUid>
     toggleFollow: (targetUid, isOn) => run(async () => {
       const r = doc(db, "follows", user.uid + "_" + targetUid);
-      const nid = "follow_" + user.uid + "_" + targetUid;
-      if (isOn) { await deleteDoc(r); unnotify(nid); }
-      else {
-        await setDoc(r, { follower: user.uid, target: targetUid, createdAt: serverTimestamp() });
-        notify(targetUid, "follow", nid);
-      }
+      if (isOn) { await deleteDoc(r); return; }
+      await setDoc(r, { follower: user.uid, target: targetUid, createdAt: serverTimestamp() });
+      notify(targetUid, "follow", "follow_" + user.uid + "_" + targetUid, null, "");
     }),
-    markNotifsRead: ids => {
-      const b = writeBatch(db);
-      ids.forEach(i => b.update(doc(db, "notifications", i), { read: true }));
-      return b.commit().catch(() => {});
+
+    // ---------- notifications ----------
+    markNotifsRead: ids => ids.forEach(id =>
+      updateDoc(doc(db, "notifications", id), { read: true }).catch(() => {})),
+    clearNotifs: ids => ids.forEach(id =>
+      deleteDoc(doc(db, "notifications", id)).catch(() => {})),
+
+    // ---------- messenger ----------
+    chatId: other => chatId(other),
+    sendMessage: (other, text) => run(async () => {
+      text = String(text || "").trim().slice(0, 1000);
+      if (!text || !other || other === user.uid) return;
+      const id = chatId(other);
+      await setDoc(doc(db, "chats", id), {
+        members: [user.uid, other].sort(),
+        lastMessage: text.slice(0, 60), lastFrom: user.uid,
+        lastAt: serverTimestamp(), lastRead: { [user.uid]: Date.now() }
+      }, { merge: true });
+      await addDoc(collection(db, "chats", id, "messages"),
+        { from: user.uid, text, createdAt: serverTimestamp() });
+    }),
+    markChatRead: other => {
+      if (!user || !other) return;
+      setDoc(doc(db, "chats", chatId(other)), { lastRead: { [user.uid]: Date.now() } }, { merge: true })
+        .catch(() => {});
     },
-    // Messenger: chats/<uidA_uidB (sorted)>/messages/<id>
-    chat: {
-      id: other => [user.uid, other].sort().join("_"),
-      send: (other, text) => run(async () => {
-        const members = [user.uid, other].sort(), cid = members.join("_");
-        await setDoc(doc(db, "chats", cid), {
-          members, lastMessage: text.slice(0, 100), lastAt: serverTimestamp(),
-          lastFrom: user.uid, seen: { [user.uid]: serverTimestamp() }
-        }, { merge: true });
-        await addDoc(collection(db, "chats", cid, "messages"), {
-          from: user.uid, text, createdAt: serverTimestamp()
-        });
-      }),
-      typing: cid => {
-        updateDoc(doc(db, "chats", cid), { ["typing." + user.uid]: Date.now() }).catch(() => {});
-      },
-      markSeen: cid => {
-        updateDoc(doc(db, "chats", cid), { ["seen." + user.uid]: serverTimestamp() }).catch(() => {});
-      },
-      watch: (cid, cb) => onSnapshot(
-        query(collection(db, "chats", cid, "messages"), orderBy("createdAt", "asc"), limit(200)),
-        snap => cb(snap.docs.map(d => {
-          const x = d.data();
-          return { id: d.id, from: x.from, text: x.text, ts: x.createdAt ? x.createdAt.toMillis() : Date.now() };
-        })), report)
-    },
+    watchChat: (other, cb) => onSnapshot(
+      query(collection(db, "chats", chatId(other), "messages"), orderBy("createdAt", "asc"), limit(200)),
+      snap => cb(snap.docs.map(d => { const x = d.data(); return { id: d.id, from: x.from, text: x.text, at: ms(x.createdAt) }; })),
+      () => cb([])),
     // ilan ang follower at following ng isang user (para sa profile ng iba)
     counts: async uid => {
       const [a, b] = await Promise.all([
@@ -157,17 +157,16 @@ function start() {
 
     // posts
     unsubs.push(onSnapshot(
-      query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(100)),
+      query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(50)),
       snap => {
         MEFLUE.setPosts(snap.docs.map(d => {
           const x = d.data(), likedBy = x.likedBy || [];
           return {
             id: x.createdAt ? x.createdAt.toMillis() : Date.now(),
             _id: d.id, uid: x.uid, username: x.username, time: "",
-            content: x.content, likes: likedBy.length,
+            content: x.content, image: x.image || "", likes: likedBy.length,
             liked: user ? likedBy.includes(user.uid) : false,
-            comments: x.comments || [],
-            image: typeof x.image === "string" ? x.image : ""
+            comments: x.comments || []
           };
         }));
       }, report));
@@ -193,38 +192,28 @@ function start() {
       query(collection(db, "follows"), where("follower", "==", myUid)),
       snap => MEFLUE.setFollowing(snap.docs.map(d => d.data().target)), report));
 
-    // ilan ang sumusunod sa akin
-    unsubs.push(onSnapshot(
-      query(collection(db, "follows"), where("target", "==", myUid)),
-      snap => MEFLUE.setFollowers(snap.size), report));
-
-    // notifications para sa akin (galing sa ibang tao)
+    // mga notification ko
     unsubs.push(onSnapshot(
       query(collection(db, "notifications"), where("to", "==", myUid)),
       snap => MEFLUE.setNotifs(snap.docs.map(d => {
         const x = d.data();
-        return {
-          id: d.id, type: x.type, from: x.from, fromName: x.fromName || "",
-          text: x.text || "", ts: x.createdAt ? x.createdAt.toMillis() : Date.now(), read: !!x.read
-        };
+        return { id: d.id, type: x.type, from: x.from, fromName: x.fromName, text: x.text,
+                 read: !!x.read, ts: ms(x.createdAt) };
       })), report));
 
-    // mga usapan ko (Messenger)
+    // mga usapan (chats) ko
     unsubs.push(onSnapshot(
       query(collection(db, "chats"), where("members", "array-contains", myUid)),
       snap => MEFLUE.setChats(snap.docs.map(d => {
-        const x = d.data();
-        const other = (x.members || []).find(m => m !== myUid);
-        const ms = v => (v && v.toMillis ? v.toMillis() : 0);
-        const seen = ms(x.seen && x.seen[myUid]);
-        const ts = x.lastAt ? x.lastAt.toMillis() : Date.now();
-        return {
-          id: d.id, other, last: x.lastMessage || "",
-          lastFrom: x.lastFrom, ts, unread: x.lastFrom !== myUid && ts > seen,
-          otherSeen: ms(x.seen && x.seen[other]),
-          otherTyping: Number(x.typing && x.typing[other]) || 0
-        };
+        const x = d.data(), other = (x.members || []).find(m => m !== myUid);
+        return { id: d.id, other, lastMessage: x.lastMessage || "", lastFrom: x.lastFrom,
+                 lastAt: ms(x.lastAt), lastRead: (x.lastRead && x.lastRead[myUid]) || 0 };
       })), report));
+
+    // ilan ang sumusunod sa akin
+    unsubs.push(onSnapshot(
+      query(collection(db, "follows"), where("target", "==", myUid)),
+      snap => MEFLUE.setFollowers(snap.size), report));
   }
 
   function stopListening() {

@@ -15,58 +15,6 @@
   const cloud = () => (window.cloud && window.cloud.ready ? window.cloud : null);
   let usersByUid = {};
   let followersCount = 0;
-  let notifs = [];
-  let chats = [];
-  let freshIds = new Set();
-  let notifsLoaded = false, chatsLoaded = false, composeImage = "";
-
-  // ---------- tunog ----------
-  let audioCtx = null;
-  const soundOn = () => load("meflue_sound", true) !== false;
-  function unlockAudio() {
-    try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-    } catch (e) { /* ignore */ }
-  }
-  ["click", "touchstart"].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
-  function beep() {
-    if (!soundOn() || !audioCtx) return;
-    try {
-      const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = "sine";
-      o.frequency.setValueAtTime(880, t); o.frequency.setValueAtTime(1175, t + 0.09);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
-      o.connect(g); g.connect(audioCtx.destination);
-      o.start(t); o.stop(t + 0.27);
-    } catch (e) { /* ignore */ }
-  }
-
-  // ---------- litrato sa post: paliitin bago i-upload ----------
-  function resizeImage(file, cb) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        let k = Math.min(1, 900 / Math.max(img.width, img.height));
-        for (let tries = 0; tries < 8; tries++) {
-          const c = document.createElement("canvas");
-          c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
-          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-          let q = 0.8, data = c.toDataURL("image/jpeg", q);
-          while (data.length > 140000 && q > 0.35) { q -= 0.1; data = c.toDataURL("image/jpeg", q); }
-          if (data.length <= 145000) { cb(data); return; }
-          k *= 0.8;
-        }
-        cb("");
-      };
-      img.onerror = () => cb("");
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  }
   const dname = (uid, fallback) => (uid && usersByUid[uid] && usersByUid[uid].displayName) || fallback;
   const fkey = p => (cloud() && p.uid) ? p.uid : p.username;
   // Larawan galing sa ibang user: JPEG data URL lang ang tinatanggap
@@ -81,7 +29,10 @@
     return new Date(ts).toLocaleDateString();
   }
 
+  let notifs = [];
+  let chats = [];
   function log(icon, text) {
+    if (cloud()) return; // sa online mode, totoong notifications na ang gamit
     activity.unshift({ id: Date.now() + Math.random(), icon, text, ts: Date.now(), read: false });
     activity = activity.slice(0, 100);
     save("meflue_activity", activity);
@@ -90,10 +41,14 @@
 
   function updateBadge() {
     const b = $("notifBadge"); if (!b) return;
-    const n = cloud() ? notifs.filter(x => !x.read).length : activity.filter(a => !a.read).length;
+    const n = cloud() ? notifs.filter(a => !a.read).length : activity.filter(a => !a.read).length;
     b.hidden = !n; b.textContent = n > 9 ? "9+" : n;
-    const total = n + (cloud() ? chats.filter(c => c.unread).length : 0);
-    document.title = (total ? "(" + total + ") " : "") + "MEFLUE - Connect & Share";
+    const mb = $("msgBadge");
+    if (mb) { const m = unreadChats(); mb.hidden = !m; mb.textContent = m > 9 ? "9+" : m; }
+  }
+  function unreadChats() {
+    const me = cloud() && cloud().uid();
+    return chats.filter(c => c.lastFrom && c.lastFrom !== me && c.lastRead < c.lastAt && c.other !== openChatUid).length;
   }
 
   function paint(el, name, uid) {
@@ -151,6 +106,14 @@
     });
 
     const content = createElement("div", "post-content", post.content);
+    if (!post.content) content.hidden = true;
+    const pimg = safePhoto(post.image);
+    let imgEl = null;
+    if (pimg) {
+      imgEl = createElement("img", "post-image");
+      imgEl.src = pimg; imgEl.alt = "Post photo"; imgEl.loading = "lazy";
+      imgEl.addEventListener("click", () => openLightbox(pimg));
+    }
     const actions = createElement("div", "post-actions");
 
     const likeBtn = createElement("button", post.liked ? "action-btn liked" : "action-btn",
@@ -213,11 +176,9 @@
       if (area.classList.contains("open")) input.focus();
     });
 
-    const imgSrc = safePhoto(post.image);
-    if (imgSrc) {
-      const pic = createElement("img", "post-img"); pic.src = imgSrc; pic.alt = "Post photo"; pic.loading = "lazy";
-      card.append(header, content, pic, actions, area);
-    } else card.append(header, content, actions, area);
+    card.append(header, content);
+    if (imgEl) card.append(imgEl);
+    card.append(actions, area);
     return card;
   }
 
@@ -281,7 +242,24 @@
   $("exploreSearch").addEventListener("input", e => { exploreQuery = e.target.value; renderExplore(); });
 
   // ---------- notifications / activity ----------
+  function cloudNotif(n) {
+    const who = dname(n.from, n.fromName || "Someone");
+    if (n.type === "like") return { icon: "❤️", text: who + " liked your post" + (n.text ? ": “" + n.text + "”" : "") };
+    if (n.type === "comment") return { icon: "💬", text: who + " commented: “" + (n.text || "") + "”" };
+    if (n.type === "follow") return { icon: "➕", text: who + " started following you" };
+    return { icon: "🔔", text: who };
+  }
   function notifItem(a) {
+    if (cloud() && a.type) {
+      const v = cloudNotif(a);
+      const item = createElement("div", "notif-item" + (a.read ? "" : " unread"));
+      const info = createElement("div");
+      info.append(createElement("p", "", v.text), createElement("small", "", ago(a.ts)));
+      item.append(createElement("span", "notif-icon", v.icon), info);
+      item.style.cursor = "pointer";
+      item.addEventListener("click", () => { closeSheet("notifSheet"); openUser(a.from); });
+      return item;
+    }
     const item = createElement("div", "notif-item" + (a.read ? "" : " unread"));
     const info = createElement("div");
     info.append(createElement("p", "", a.text), createElement("small", "", ago(a.ts)));
@@ -290,39 +268,17 @@
   }
   function fillList(box) {
     box.replaceChildren();
-    if (!activity.length) box.append(createElement("div", "no-posts", "Nothing here yet. ✦"));
-    activity.slice(0, 40).forEach(a => box.append(notifItem(a)));
-  }
-  const NICON = { like: "♥", comment: "💬", follow: "➕" };
-  function notifText(n) {
-    const who = dname(n.from, n.fromName || "Someone");
-    if (n.type === "like") return who + " liked your post";
-    if (n.type === "comment") return who + " commented on your post" + (n.text ? ": “" + n.text + "”" : "");
-    if (n.type === "follow") return who + " started following you";
-    return who + " sent you a notification";
-  }
-  function renderNotifSheet() {
-    const box = $("notifList"); box.replaceChildren();
-    if (!notifs.length) { box.append(createElement("div", "no-posts", "No notifications yet. ✦")); return; }
-    notifs.slice(0, 50).forEach(n => {
-      const item = createElement("div", "notif-item" + ((!n.read || freshIds.has(n.id)) ? " unread" : ""));
-      const info = createElement("div");
-      info.append(createElement("p", "", notifText(n)), createElement("small", "", ago(n.ts)));
-      item.append(createElement("span", "notif-icon", NICON[n.type] || "🔔"), info);
-      item.style.cursor = "pointer";
-      item.addEventListener("click", () => { closeSheet("notifSheet"); openUser(n.from); });
-      box.append(item);
-    });
+    const src = cloud() ? notifs : activity;
+    if (!src.length) box.append(createElement("div", "no-posts", "Nothing here yet. ✦"));
+    src.slice(0, 40).forEach(a => box.append(notifItem(a)));
   }
   function openNotifs() {
+    fillList($("notifList")); openSheet("notifSheet");
     if (cloud()) {
       const ids = notifs.filter(n => !n.read).map(n => n.id);
-      freshIds = new Set(ids);
-      renderNotifSheet(); openSheet("notifSheet");
       if (ids.length) cloud().markNotifsRead(ids);
       return;
     }
-    fillList($("notifList")); openSheet("notifSheet");
     activity.forEach(a => a.read = true);
     save("meflue_activity", activity); updateBadge();
   }
@@ -341,6 +297,7 @@
   $("markReadBtn").addEventListener("click", () => closeSheet("notifSheet"));
   $("clearActivityBtn").addEventListener("click", () => {
     if (!confirm("Clear all activity?")) return;
+    if (cloud()) { cloud().clearNotifs(notifs.map(n => n.id)); return; }
     activity = []; save("meflue_activity", activity); updateBadge(); renderActivity();
   });
 
@@ -348,28 +305,19 @@
   $("composeInput").addEventListener("input", e => { $("composeCount").textContent = e.target.value.length + " / 500"; });
   $("composeForm").addEventListener("submit", e => {
     e.preventDefault();
-    const t = $("composeInput").value.trim(); if (!t) return;
-    if (cloud()) cloud().create(t, composeImage);
+    const t = $("composeInput").value.trim();
+    const img = composeImage;
+    if (!t && !img) return;
+    if (cloud()) cloud().create(t, img);
     else {
-      posts.unshift({ id: Date.now(), username: activeUsername, time: "Just now", content: t, likes: 0, liked: false, comments: [], image: composeImage });
+      posts.unshift({ id: Date.now(), username: activeUsername, time: "Just now", content: t, likes: 0, liked: false, comments: [] });
       savePosts();
     }
     log("📝", "You published a post");
-    composeImage = ""; $("composePreview").hidden = true;
     $("composeInput").value = ""; $("composeCount").textContent = "0 / 500";
+    setComposeImage("");
     closeSheet("composeSheet"); setFilter("foryou"); showPage("home"); refresh();
   });
-  $("composePhotoBtn").addEventListener("click", () => $("composeFile").click());
-  $("composeFile").addEventListener("change", e => {
-    const f = e.target.files[0]; e.target.value = "";
-    if (!f) return;
-    if (!f.type.startsWith("image/")) { alert("Please choose an image."); return; }
-    resizeImage(f, d => {
-      if (!d) { alert("That image is too big. Try another one."); return; }
-      composeImage = d; $("composeImg").src = d; $("composePreview").hidden = false;
-    });
-  });
-  $("composeImgRemove").addEventListener("click", () => { composeImage = ""; $("composePreview").hidden = true; });
   $("postForm").addEventListener("submit", () => {
     if ($("postInput").value.trim()) log("📝", "You published a post");
   }, true);
@@ -382,7 +330,7 @@
     if (page === "profile") renderProfile();
     if (page === "explore") renderExplore();
     if (page === "activity") renderActivity();
-    if (page === "messages" && window.MEFLUE.renderMessages) window.MEFLUE.renderMessages();
+    if (page === "messages") renderMessages();
     window.scrollTo(0, 0);
   };
   function visible(id) { const el = $(id); return el && !el.hidden; }
@@ -391,6 +339,7 @@
     if (visible("explorePage")) renderExplore();
     if (visible("activityPage")) renderActivity();
     if (visible("profilePage")) renderProfile();
+    if (visible("messagesPage")) renderMessages();
     const mine = document.querySelector(".my-avatar"); if (mine) paint(mine, activeUsername, cloud() ? cloud().uid() : null);
     updateBadge();
     if (openUid && $("userSheet") && !$("userSheet").hidden) renderUserSheet();
@@ -444,13 +393,12 @@
     paint(av, u.username || name, uid);
     const info = createElement("div");
     info.append(createElement("strong", "", name), createElement("p", "", "@" + (u.username || name)));
-    const msg = createElement("button", "follow-btn", "💬"); msg.type = "button"; msg.style.marginLeft = "8px";
-    msg.addEventListener("click", () => {
-      openUid = null; closeSheet("userSheet");
-      if (window.MEFLUE.openChat) window.MEFLUE.openChat(uid);
-    });
-    top.append(av, info, followBtn(u.username || name, uid), msg);
+    top.append(av, info, followBtn(u.username || name, uid));
     panel.append(top);
+    const mbtn = createElement("button", "msg-open-btn", "💬 Message");
+    mbtn.type = "button";
+    mbtn.addEventListener("click", () => { openUid = null; closeSheet("userSheet"); openChat(uid); });
+    panel.append(mbtn);
 
     panel.append(createElement("p", "profile-bio", u.bio || ""));
 
@@ -514,6 +462,265 @@
       dy = 0;
     });
   })();
+
+
+  // ---------- MESSENGER ----------
+  let openChatUid = null, chatUnsub = null;
+
+  const css = document.createElement("style");
+  css.textContent = `
+  :root{--m-bg:#0b0913;--m-card:#1a1727;--m-line:#2a2640;--m-txt:#f3f0fb;--m-dim:#9a94b3;--m-pur:#8b3ff0;--m-in:#221e33}
+  :root[data-theme="light"]{--m-bg:#f6f3fb;--m-card:#fff;--m-line:#e3dcf2;--m-txt:#1c1530;--m-dim:#6d6585;--m-pur:#7a3cf0;--m-in:#ece6f8}
+  #msgBtn{position:relative}
+  .msg-open-btn{margin:10px 0 4px;width:100%;padding:12px;border-radius:14px;border:1px solid var(--m-pur);background:transparent;color:var(--m-pur);font-weight:700;font-size:1rem}
+  .chat-row{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:10px;border-radius:18px;background:var(--m-card);border:1px solid var(--m-line);color:var(--m-txt);cursor:pointer}
+  .chat-row .avatar{flex:none}
+  .chat-row .cr-body{flex:1;min-width:0}
+  .chat-row strong{display:block}
+  .chat-row p{margin:2px 0 0;color:var(--m-dim);font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-row.unread p{color:var(--m-txt);font-weight:700}
+  .chat-row small{color:var(--m-dim);font-size:.75rem}
+  .chat-dot{width:11px;height:11px;border-radius:50%;background:var(--m-pur);flex:none}
+  .msg-sec{margin:18px 0 8px;color:var(--m-dim);font-size:.8rem;letter-spacing:.12em;text-transform:uppercase}
+  #chatView{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:var(--m-bg);color:var(--m-txt);height:100dvh}
+  #chatView[hidden]{display:none}
+  .chat-head{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--m-line);background:var(--m-card)}
+  .chat-head button{background:none;border:0;color:var(--m-txt);font-size:1.6rem;padding:4px 8px}
+  .chat-head .avatar{width:42px;height:42px;flex:none}
+  .chat-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
+  .bubble{max-width:78%;padding:9px 13px;border-radius:18px;line-height:1.35;word-wrap:break-word;overflow-wrap:anywhere;white-space:pre-wrap;background:var(--m-in);color:var(--m-txt);align-self:flex-start;border-bottom-left-radius:6px}
+  .bubble.me{align-self:flex-end;background:var(--m-pur);color:#fff;border-bottom-left-radius:18px;border-bottom-right-radius:6px}
+  .bubble small{display:block;opacity:.65;font-size:.68rem;margin-top:3px}
+  .chat-empty{margin:auto;color:var(--m-dim);text-align:center}
+  .chat-form{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--m-line);background:var(--m-card)}
+  .chat-form input{flex:1;padding:12px 14px;border-radius:22px;border:1px solid var(--m-line);background:var(--m-bg);color:var(--m-txt);font-size:1rem;min-width:0}
+  .chat-form button{padding:0 18px;border-radius:22px;border:0;background:var(--m-pur);color:#fff;font-weight:700;font-size:1rem}
+  `;
+  document.head.append(css);
+
+  // top button
+  const msgBtn = createElement("button", "icon-btn"); msgBtn.id = "msgBtn"; msgBtn.type = "button";
+  msgBtn.setAttribute("aria-label", "Messages");
+  msgBtn.append(document.createTextNode("💬"));
+  const mBadge = createElement("i", "badge"); mBadge.id = "msgBadge"; mBadge.hidden = true; mBadge.textContent = "0";
+  msgBtn.append(mBadge);
+  $("notificationBtn").after(msgBtn);
+  msgBtn.addEventListener("click", () => showPage("messages"));
+
+  // messages page
+  const msgPage = createElement("section", "page-pad"); msgPage.id = "messagesPage"; msgPage.hidden = true;
+  $("activityPage").after(msgPage);
+
+  // chat view
+  const chatView = createElement("div"); chatView.id = "chatView"; chatView.hidden = true;
+  const chHead = createElement("div", "chat-head");
+  const chBack = createElement("button", "", "‹"); chBack.type = "button"; chBack.setAttribute("aria-label", "Back");
+  const chAv = createElement("div", "avatar");
+  const chName = createElement("strong", "", "");
+  chHead.append(chBack, chAv, chName);
+  const chMsgs = createElement("div", "chat-msgs");
+  const chForm = createElement("form", "chat-form");
+  const chInput = createElement("input"); chInput.type = "text"; chInput.maxLength = 1000;
+  chInput.placeholder = "Message..."; chInput.autocomplete = "off";
+  const chSend = createElement("button", "", "Send"); chSend.type = "submit";
+  chForm.append(chInput, chSend);
+  chatView.append(chHead, chMsgs, chForm);
+  $("feedScreen").append(chatView);
+
+  function timeOf(ts) {
+    const d = new Date(ts);
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
+  function personRow(uid, subtitle, unread, ts) {
+    const u = usersByUid[uid] || {};
+    const row = createElement("div", "chat-row" + (unread ? " unread" : ""));
+    const av = createElement("div", "avatar"); paint(av, u.username || "?", uid);
+    const body = createElement("div", "cr-body");
+    body.append(createElement("strong", "", u.displayName || u.username || "User"), createElement("p", "", subtitle));
+    row.append(av, body);
+    if (ts) row.append(createElement("small", "", ago(ts)));
+    if (unread) row.append(createElement("span", "chat-dot"));
+    row.addEventListener("click", () => openChat(uid));
+    return row;
+  }
+
+  function renderMessages() {
+    const c = cloud();
+    msgPage.replaceChildren();
+    const head = createElement("div", "page-head");
+    head.append(createElement("h2", "", "Messages"));
+    msgPage.append(head);
+    if (!c) { msgPage.append(createElement("div", "no-posts", "Log in online to use Messenger.")); return; }
+    const me = c.uid();
+    const list = chats.slice().sort((a, b) => b.lastAt - a.lastAt);
+    if (!list.length) msgPage.append(createElement("div", "no-posts", "No chats yet. Pick someone below. 💬"));
+    list.forEach(ch => {
+      const unread = ch.lastFrom && ch.lastFrom !== me && ch.lastRead < ch.lastAt;
+      msgPage.append(personRow(ch.other, (ch.lastFrom === me ? "You: " : "") + ch.lastMessage, unread, ch.lastAt));
+    });
+    const others = Object.keys(usersByUid).filter(id => id !== me && !list.some(ch => ch.other === id));
+    if (others.length) {
+      msgPage.append(createElement("div", "msg-sec", "Start a new chat"));
+      others.forEach(id => msgPage.append(personRow(id, "@" + (usersByUid[id].username || ""), false, 0)));
+    }
+  }
+
+  function renderChat(msgs) {
+    const me = cloud().uid();
+    const atBottom = chMsgs.scrollHeight - chMsgs.scrollTop - chMsgs.clientHeight < 80;
+    chMsgs.replaceChildren();
+    if (!msgs.length) chMsgs.append(createElement("div", "chat-empty", "Say hi 👋"));
+    msgs.forEach(m => {
+      const b = createElement("div", "bubble" + (m.from === me ? " me" : ""));
+      b.append(document.createTextNode(m.text), createElement("small", "", timeOf(m.at)));
+      chMsgs.append(b);
+    });
+    if (atBottom || msgs.length) chMsgs.scrollTop = chMsgs.scrollHeight;
+  }
+
+  function openChat(uid) {
+    const c = cloud();
+    if (!c || !uid || uid === c.uid()) return;
+    closeChat(true);
+    openChatUid = uid;
+    const u = usersByUid[uid] || {};
+    chName.textContent = u.displayName || u.username || "User";
+    paint(chAv, u.username || "?", uid);
+    chMsgs.replaceChildren();
+    chatView.hidden = false;
+    document.body.style.overflow = "hidden";
+    chatUnsub = c.watchChat(uid, msgs => {
+      if (openChatUid !== uid) return;
+      renderChat(msgs);
+      if (msgs.length && msgs[msgs.length - 1].from !== c.uid()) c.markChatRead(uid);
+    });
+    c.markChatRead(uid);
+    updateBadge();
+    setTimeout(() => chInput.focus(), 150);
+  }
+  function closeChat(silent) {
+    if (chatUnsub) { try { chatUnsub(); } catch (e) { /* ignore */ } chatUnsub = null; }
+    const was = openChatUid;
+    openChatUid = null;
+    chatView.hidden = true;
+    if (!$("userSheet") || $("userSheet").hidden) document.body.style.overflow = "";
+    if (!silent && was) { updateBadge(); if (visible("messagesPage")) renderMessages(); }
+  }
+  chBack.addEventListener("click", () => { closeChat(); showPage("messages"); });
+  chForm.addEventListener("submit", e => {
+    e.preventDefault();
+    const t = chInput.value.trim();
+    if (!t || !openChatUid || !cloud()) return;
+    chInput.value = "";
+    cloud().sendMessage(openChatUid, t);
+  });
+
+
+  // ---------- v2.2: bagong first view (ayon sa sketch) ----------
+  let composeImage = "";
+  const css2 = document.createElement("style");
+  css2.textContent = `
+  .create-card{display:none !important}
+  .sheet{z-index:1200 !important}
+  .composer-row{display:flex;align-items:center;gap:12px;margin:4px 0 16px}
+  .composer-row .avatar{width:48px;height:48px;flex:none;cursor:pointer}
+  .composer-pill{flex:1;text-align:left;padding:13px 18px;border-radius:999px;border:1px solid var(--m-line);background:var(--m-card);color:var(--m-dim);font-size:1rem;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .composer-cam{flex:none;width:46px;height:46px;border-radius:50%;border:1px solid var(--m-line);background:var(--m-card);font-size:1.3rem}
+  .post-image{display:block;width:100%;max-height:70vh;object-fit:cover;border-radius:16px;margin:10px 0 4px;background:var(--m-card);cursor:zoom-in}
+  .cmp-photo-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+  .cmp-photo-btn{padding:9px 14px;border-radius:999px;border:1px solid var(--m-line);background:var(--m-card);color:var(--m-txt);font-size:.95rem}
+  .cmp-preview{position:relative;margin:8px 0}
+  .cmp-preview img{width:100%;max-height:260px;object-fit:cover;border-radius:14px;display:block}
+  .cmp-preview button{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:1rem}
+  .lightbox{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:12px}
+  .lightbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+  .lightbox button{position:absolute;top:calc(14px + env(safe-area-inset-top));right:16px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:1.2rem}
+  /* glass / blur bottom bar */
+  .bottom-nav{position:fixed !important;left:14px !important;right:14px !important;width:auto !important;max-width:520px;margin:0 auto !important;transform:none !important;
+    bottom:calc(12px + env(safe-area-inset-bottom)) !important;border-radius:30px !important;
+    background:rgba(24,19,40,.55) !important;border:1px solid rgba(255,255,255,.14) !important;
+    -webkit-backdrop-filter:blur(22px) saturate(1.5) !important;backdrop-filter:blur(22px) saturate(1.5) !important;
+    box-shadow:0 10px 32px rgba(0,0,0,.35) !important}
+  :root[data-theme="light"] .bottom-nav{background:rgba(255,255,255,.6) !important;border-color:rgba(0,0,0,.08) !important}
+  .feed-content,.page-pad{padding-bottom:120px}
+  `;
+  document.head.append(css2);
+
+  // compact composer row: avatar + "What's on your mind?" + camera
+  const cRow = createElement("div", "composer-row");
+  const cAv = createElement("div", "avatar my-avatar");
+  const cPill = createElement("button", "composer-pill", "What's on your mind?"); cPill.type = "button";
+  const cCam = createElement("button", "composer-cam", "📷"); cCam.type = "button"; cCam.setAttribute("aria-label", "Add photo");
+  cRow.append(cAv, cPill, cCam);
+  document.querySelector(".create-card").before(cRow);
+
+  // photo picker in compose sheet
+  const imgInput = createElement("input"); imgInput.type = "file"; imgInput.accept = "image/*"; imgInput.hidden = true;
+  const photoRow = createElement("div", "cmp-photo-row");
+  const photoBtn = createElement("button", "cmp-photo-btn", "📷 Add photo"); photoBtn.type = "button";
+  photoRow.append(photoBtn, imgInput);
+  const preview = createElement("div", "cmp-preview"); preview.hidden = true;
+  const prevImg = createElement("img");
+  const prevX = createElement("button", "", "✕"); prevX.type = "button"; prevX.setAttribute("aria-label", "Remove photo");
+  preview.append(prevImg, prevX);
+  $("composeInput").after(photoRow, preview);
+  $("composeInput").required = false;
+
+  function setComposeImage(d) {
+    composeImage = d || "";
+    preview.hidden = !composeImage;
+    prevImg.src = composeImage || "";
+    photoBtn.textContent = composeImage ? "📷 Change photo" : "📷 Add photo";
+  }
+  function compressImage(file, maxDim, maxChars) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let dim = maxDim;
+        while (dim >= 240) {
+          const sc = Math.min(1, dim / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          for (let q = 0.8; q >= 0.4; q -= 0.1) {
+            const d = c.toDataURL("image/jpeg", q);
+            if (d.length <= maxChars) { resolve(d); return; }
+          }
+          dim = Math.round(dim * 0.8);
+        }
+        reject(new Error("too big"));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
+      img.src = url;
+    });
+  }
+  photoBtn.addEventListener("click", () => {
+    if (!cloud()) { alert("Photo posts need the online version. Please log in."); return; }
+    imgInput.click();
+  });
+  imgInput.addEventListener("change", async () => {
+    const file = imgInput.files[0]; imgInput.value = "";
+    if (!file) return;
+    try { setComposeImage(await compressImage(file, 960, 190000)); }
+    catch (e) { alert("Hindi ma-load ang photo na yan. Try ibang picture."); }
+  });
+  prevX.addEventListener("click", () => setComposeImage(""));
+  cAv.addEventListener("click", () => showPage("profile"));
+  cPill.addEventListener("click", () => { openSheet("composeSheet"); $("composeInput").focus(); });
+  cCam.addEventListener("click", () => { openSheet("composeSheet"); photoBtn.click(); });
+
+  function openLightbox(src) {
+    const box = createElement("div", "lightbox");
+    const im = createElement("img"); im.src = src; im.alt = "Photo";
+    const x = createElement("button", "", "✕"); x.type = "button";
+    const close = () => { box.remove(); if ($("composeSheet").hidden && !openChatUid) document.body.style.overflow = ""; };
+    box.addEventListener("click", close);
+    box.append(im, x);
+    document.body.append(box);
+    document.body.style.overflow = "hidden";
+  }
 
   // replace old nav / filter / bell buttons (removes their "coming soon" alerts)
   function fresh(selector) {
@@ -597,28 +804,12 @@
     b.addEventListener("click", () => { save("meflue_theme", b.dataset.theme); applyTheme(); }));
   applyTheme();
 
-  function applySound() {
-    const on = soundOn();
-    document.querySelectorAll("#soundSeg button").forEach(b => b.classList.toggle("active", (b.dataset.sound === "on") === on));
-  }
-  document.querySelectorAll("#soundSeg button").forEach(b => b.addEventListener("click", () => {
-    save("meflue_sound", b.dataset.sound === "on"); applySound(); unlockAudio();
-    if (b.dataset.sound === "on") beep();
-  }));
-  applySound();
-
-  $("settingsBtn").addEventListener("click", () => { $("newUsername").value = cloud() ? profileData.displayName : activeUsername; showPage("settings"); });
+  $("settingsBtn").addEventListener("click", () => { $("newUsername").value = activeUsername; showPage("settings"); });
   $("settingsBack").addEventListener("click", () => showPage("profile"));
 
   $("usernameForm").addEventListener("submit", e => {
     e.preventDefault();
-    if (cloud()) {
-      const nm = $("newUsername").value.trim().slice(0, 30);
-      if (!nm) return;
-      profileData.displayName = nm;
-      saveProfile(); log("✏️", "You changed your name to " + nm);
-      alert("Name updated!"); return;
-    }
+    if (cloud()) { alert("Changing username for online accounts is coming soon."); return; }
     const n = $("newUsername").value.trim();
     const old = activeUsername;
     if (!n || n === old) return;
@@ -648,33 +839,18 @@
     setUsers(map) { usersByUid = map || {}; refresh(); },
     setFollowing(arr) { following = Array.isArray(arr) ? arr : []; refresh(); },
     setFollowers(n) { followersCount = Number(n) || 0; refresh(); },
-    setNotifs(a) {
-      const before = notifs.filter(n => !n.read).length;
-      notifs = (a || []).sort((x, y) => y.ts - x.ts);
-      if (notifsLoaded && notifs.filter(n => !n.read).length > before) beep();
-      notifsLoaded = true;
+    setNotifs(arr) {
+      notifs = (arr || []).sort((a, b) => b.ts - a.ts);
       updateBadge();
-      if ($("notifSheet") && !$("notifSheet").hidden) renderNotifSheet();
+      if (!$("notifSheet").hidden) fillList($("notifList"));
+      if (visible("activityPage")) renderActivity();
     },
-    setChats(a) {
-      const prev = new Map(chats.filter(c => c.unread).map(c => [c.id, c.ts]));
-      chats = a || [];
-      if (chatsLoaded && chats.some(c => c.unread && prev.get(c.id) !== c.ts)) beep();
-      chatsLoaded = true;
+    setChats(arr) {
+      chats = arr || [];
       updateBadge();
-      if (window.MEFLUE.onChats) window.MEFLUE.onChats(chats);
+      if (visible("messagesPage")) renderMessages();
     },
-    getChats: () => chats,
-    users: () => usersByUid,
-    paint, ago, openUser,
-    showPage: p => showPage(p),
-    reset() {
-      usersByUid = {}; following = []; followersCount = 0; notifs = []; chats = [];
-      notifsLoaded = false; chatsLoaded = false;
-      updateBadge();
-      if (window.MEFLUE.closeChat) window.MEFLUE.closeChat();
-      if (window.MEFLUE.onChats) window.MEFLUE.onChats([]);
-    }
+    reset() { closeChat(true); usersByUid = {}; following = []; followersCount = 0; notifs = []; chats = []; updateBadge(); }
   };
 
   updateBadge();
