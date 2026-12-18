@@ -1,0 +1,307 @@
+/* MEFLUE cloud: Firebase Auth + Firestore (real accounts, shared posts,
+   online profiles and follows).
+   If firebase-config.js is not filled in, the app keeps running in local demo mode. */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const cfg = window.FIREBASE_CONFIG;
+if (!cfg || !cfg.apiKey || cfg.apiKey.startsWith("PASTE")) {
+  console.warn("MEFLUE: Firebase not configured, running in local demo mode.");
+} else {
+  start();
+}
+
+function friendly(e) {
+  const map = {
+    "auth/email-already-in-use": "That email is already registered. Try logging in.",
+    "auth/invalid-credential": "Wrong email or password.",
+    "auth/wrong-password": "Wrong email or password.",
+    "auth/user-not-found": "No account with that email. Tap Register.",
+    "auth/weak-password": "Password must be at least 6 characters.",
+    "auth/invalid-email": "That email doesn't look right.",
+    "auth/network-request-failed": "No internet connection.",
+    "auth/too-many-requests": "Too many tries. Please wait a bit.",
+    "auth/missing-email": "Type your email first.",
+    "auth/unauthorized-domain": "This website is not authorized in Firebase (Authentication > Settings > Authorized domains).",
+    "permission-denied": "Not allowed. Check your Firestore rules."
+  };
+  return map[e.code] || ("Something went wrong: " + (e.code || e.message));
+}
+
+function start() {
+  const app = initializeApp(cfg);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  let user = null, unsubs = [], registering = false, warned = false;
+
+  const run = async fn => { try { await fn(); } catch (e) { alert(friendly(e)); } };
+  // isang alert lang kahit sunod-sunod ang error ng listeners
+  const report = e => {
+    if (warned) return;
+    warned = true;
+    alert(friendly(e));
+    setTimeout(() => { warned = false; }, 4000);
+  };
+  const ref = post => doc(db, "posts", post._id);
+
+  // Notification para sa ibang user (like / comment / follow). Tahimik kung pumalya.
+  const notify = (to, type, nid, post, text) => {
+    if (!user || !to || to === user.uid) return;
+    const data = {
+      to, from: user.uid, fromName: activeUsername.slice(0, 30), type,
+      postId: post ? post._id : "", text: (text || "").slice(0, 80),
+      read: false, createdAt: serverTimestamp()
+    };
+    const p = nid ? setDoc(doc(db, "notifications", nid), data) : addDoc(collection(db, "notifications"), data);
+    p.catch(() => { /* existing notification o hindi pinayagan: okay lang */ });
+  };
+  const chatId = other => [user.uid, other].sort().join("_");
+  const ms = t => (t && t.toMillis) ? t.toMillis() : Date.now();
+
+  window.cloud = {
+    ready: true,
+    uid: () => (user ? user.uid : null),
+    signOut: () => signOut(auth),
+    // ---------- email verification / forgot password ----------
+    emailVerified: () => !!(user && user.emailVerified),
+    resendVerification: async () => {
+      try { await sendEmailVerification(auth.currentUser); return true; }
+      catch (e) { alert(friendly(e)); return false; }
+    },
+    checkVerified: async () => {
+      try { await auth.currentUser.reload(); } catch (e) { /* offline */ }
+      return !!(auth.currentUser && auth.currentUser.emailVerified);
+    },
+    create: (text, image) => run(() => {
+      const data = {
+        uid: user.uid, username: activeUsername, content: text || "",
+        likedBy: [], comments: [], createdAt: serverTimestamp()
+      };
+      if (image) data.image = image;   // JPEG data URL (na-compress na)
+      return addDoc(collection(db, "posts"), data);
+    }),
+    toggleLike: post => run(async () => {
+      await updateDoc(ref(post), {
+        likedBy: post.liked ? arrayRemove(user.uid) : arrayUnion(user.uid)
+      });
+      if (!post.liked) notify(post.uid, "like", "like_" + post._id + "_" + user.uid, post, post.content);
+    }),
+    comment: (post, text) => run(async () => {
+      await updateDoc(ref(post), {
+        comments: arrayUnion({ uid: user.uid, username: activeUsername, text, at: Date.now() })
+      });
+      notify(post.uid, "comment", null, post, text);
+    }),
+    remove: post => run(() => deleteDoc(ref(post))),
+    // follow = isang dokumento sa "follows": <myUid>_<targetUid>
+    toggleFollow: (targetUid, isOn) => run(async () => {
+      const r = doc(db, "follows", user.uid + "_" + targetUid);
+      if (isOn) { await deleteDoc(r); return; }
+      await setDoc(r, { follower: user.uid, target: targetUid, createdAt: serverTimestamp() });
+      notify(targetUid, "follow", "follow_" + user.uid + "_" + targetUid, null, "");
+    }),
+
+    // ---------- notifications ----------
+    markNotifsRead: ids => ids.forEach(id =>
+      updateDoc(doc(db, "notifications", id), { read: true }).catch(() => {})),
+    clearNotifs: ids => ids.forEach(id =>
+      deleteDoc(doc(db, "notifications", id)).catch(() => {})),
+
+    // ---------- messenger ----------
+    chatId: other => chatId(other),
+    sendMessage: (other, text) => run(async () => {
+      text = String(text || "").trim().slice(0, 1000);
+      if (!text || !other || other === user.uid) return;
+      const id = chatId(other);
+      await setDoc(doc(db, "chats", id), {
+        members: [user.uid, other].sort(),
+        lastMessage: text.slice(0, 60), lastFrom: user.uid,
+        lastAt: serverTimestamp(), lastRead: { [user.uid]: Date.now() }
+      }, { merge: true });
+      await addDoc(collection(db, "chats", id, "messages"),
+        { from: user.uid, text, createdAt: serverTimestamp() });
+    }),
+    markChatRead: other => {
+      if (!user || !other) return;
+      setDoc(doc(db, "chats", chatId(other)), { lastRead: { [user.uid]: Date.now() } }, { merge: true })
+        .catch(() => {});
+    },
+    watchChat: (other, cb) => onSnapshot(
+      query(collection(db, "chats", chatId(other), "messages"), orderBy("createdAt", "asc"), limit(200)),
+      snap => cb(snap.docs.map(d => { const x = d.data(); return { id: d.id, from: x.from, text: x.text, at: ms(x.createdAt) }; })),
+      () => cb([])),
+    // ilan ang follower at following ng isang user (para sa profile ng iba)
+    counts: async uid => {
+      const [a, b] = await Promise.all([
+        getDocs(query(collection(db, "follows"), where("target", "==", uid))),
+        getDocs(query(collection(db, "follows"), where("follower", "==", uid)))
+      ]);
+      return { followers: a.size, following: b.size };
+    },
+    saveProfile: p => run(() => updateDoc(doc(db, "users", user.uid), {
+      displayName: p.displayName, bio: p.bio || "", photo: p.photo || ""
+    }))
+  };
+
+  // Ang "Save" ng Edit Profile / larawan ay mapupunta na sa Firestore
+  window.saveProfile = () => window.cloud.saveProfile(profileData);
+
+  // Gumawa ng profile doc kung wala pa (unang login ng account)
+  async function ensureProfile(u) {
+    const r = doc(db, "users", u.uid);
+    const snap = await getDoc(r);
+    if (snap.exists()) return;
+    const name = (u.displayName || (u.email || "user").split("@")[0]).slice(0, 30);
+    await setDoc(r, {
+      username: name, displayName: name,
+      bio: "Welcome to my MEFLUE profile. 💜", photo: "",
+      createdAt: serverTimestamp()
+    });
+  }
+
+  function listen() {
+    if (unsubs.length) return;
+    const myUid = user.uid;
+
+    // posts
+    unsubs.push(onSnapshot(
+      query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(50)),
+      snap => {
+        MEFLUE.setPosts(snap.docs.map(d => {
+          const x = d.data(), likedBy = x.likedBy || [];
+          return {
+            id: x.createdAt ? x.createdAt.toMillis() : Date.now(),
+            _id: d.id, uid: x.uid, username: x.username, time: "",
+            content: x.content, image: x.image || "", likes: likedBy.length,
+            liked: user ? likedBy.includes(user.uid) : false,
+            comments: x.comments || []
+          };
+        }));
+      }, report));
+
+    // mga user (profile ng lahat, para sa Explore at sa litrato sa posts)
+    unsubs.push(onSnapshot(collection(db, "users"), snap => {
+      const map = {};
+      snap.docs.forEach(d => { map[d.id] = d.data(); });
+      const me = map[myUid];
+      if (me) {
+        profileData = {
+          displayName: me.displayName || activeUsername,
+          bio: me.bio || "",
+          photo: me.photo || ""
+        };
+        currentUsername.textContent = profileData.displayName;
+      }
+      MEFLUE.setUsers(map);
+    }, report));
+
+    // sino ang sinusundan ko
+    unsubs.push(onSnapshot(
+      query(collection(db, "follows"), where("follower", "==", myUid)),
+      snap => MEFLUE.setFollowing(snap.docs.map(d => d.data().target)), report));
+
+    // mga notification ko
+    unsubs.push(onSnapshot(
+      query(collection(db, "notifications"), where("to", "==", myUid)),
+      snap => MEFLUE.setNotifs(snap.docs.map(d => {
+        const x = d.data();
+        return { id: d.id, type: x.type, from: x.from, fromName: x.fromName, text: x.text,
+                 read: !!x.read, ts: ms(x.createdAt) };
+      })), report));
+
+    // mga usapan (chats) ko
+    unsubs.push(onSnapshot(
+      query(collection(db, "chats"), where("members", "array-contains", myUid)),
+      snap => MEFLUE.setChats(snap.docs.map(d => {
+        const x = d.data(), other = (x.members || []).find(m => m !== myUid);
+        return { id: d.id, other, lastMessage: x.lastMessage || "", lastFrom: x.lastFrom,
+                 lastAt: ms(x.lastAt), lastRead: (x.lastRead && x.lastRead[myUid]) || 0 };
+      })), report));
+
+    // ilan ang sumusunod sa akin
+    unsubs.push(onSnapshot(
+      query(collection(db, "follows"), where("target", "==", myUid)),
+      snap => MEFLUE.setFollowers(snap.size), report));
+  }
+
+  function stopListening() {
+    unsubs.forEach(fn => { try { fn(); } catch (e) { /* ignore */ } });
+    unsubs = [];
+  }
+
+  function enter(u) {
+    user = u;
+    activeUsername = (u.displayName || (u.email || "user").split("@")[0]).slice(0, 30);
+    profileData = { displayName: activeUsername, bio: "Welcome to my MEFLUE profile. 💜", photo: "" };
+    currentUsername.textContent = profileData.displayName;
+    authScreen.hidden = true; feedScreen.hidden = false;
+    listen();
+    ensureProfile(u).catch(report);
+    MEFLUE.afterLogin();
+    MEFLUE.setVerified(!!u.emailVerified);
+  }
+
+  onAuthStateChanged(auth, u => {
+    if (registering) return;
+    if (u) { enter(u); return; }
+    user = null;
+    stopListening();
+    MEFLUE.reset();
+    MEFLUE.setPosts([]);
+    feedScreen.hidden = true; authScreen.hidden = false;
+    passwordInput.value = "";
+  });
+
+  // Login / Register (capture phase: replaces the old demo login)
+  authForm.addEventListener("submit", async e => {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!authForm.reportValidity()) return;
+    const email = emailInput.value.trim(), pass = passwordInput.value;
+    submitBtn.disabled = true;
+    try {
+      if (currentMode === "register") {
+        registering = true;
+        const cred = await createUserWithEmailAndPassword(auth, email, pass);
+        await updateProfile(cred.user, { displayName: usernameInput.value.trim().slice(0, 30) });
+        // padalhan ng verification email (tahimik kung pumalya; may Resend button)
+        try { await sendEmailVerification(cred.user); } catch (er2) { /* ignore */ }
+        registering = false;
+        enter(auth.currentUser);
+      } else {
+        await signInWithEmailAndPassword(auth, email, pass);
+      }
+    } catch (er) {
+      registering = false;
+      alert(friendly(er));
+    }
+    submitBtn.disabled = false;
+  }, true);
+
+  // Forgot password (link sa ilalim ng login button)
+  const forgot = document.createElement("button");
+  forgot.type = "button"; forgot.id = "forgotBtn"; forgot.textContent = "Forgot password?";
+  forgot.style.cssText = "display:block;margin:12px auto 0;background:none;border:0;color:#a56cff;font-size:.95rem;text-decoration:underline;cursor:pointer";
+  submitBtn.after(forgot);
+  forgot.addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+    if (!email) { alert("Type your email in the Email box first, then tap Forgot password."); emailInput.focus(); return; }
+    try {
+      await sendPasswordResetEmail(auth, email);
+    } catch (er) {
+      // huwag ipakita kung may account o wala (privacy); network/format errors lang ang sasabihin
+      if (er.code === "auth/invalid-email" || er.code === "auth/network-request-failed" || er.code === "auth/too-many-requests") { alert(friendly(er)); return; }
+    }
+    alert("Kung may account ang email na yan, nagpadala kami ng reset link. Check your inbox at Spam folder.");
+  });
+
+  // Publish from the feed box
+  postForm.addEventListener("submit", e => {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const t = postInput.value.trim(); if (!t) return;
+    window.cloud.create(t);
+    postInput.value = ""; characterCount.textContent = "0 / 500";
+  }, true);
+}
