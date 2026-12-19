@@ -982,3 +982,354 @@ button, .nav-item, .filter, .tab {
 .compose-preview img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 14px; display: block; }
 .chat-head .who { display: flex; flex-direction: column; min-width: 0; }
 .chat-typing { font-size: 11px; color: #c084fc; }
+
+/* MEFLUE creator-first visual refresh */
+:root {
+  --bg: #100d18;
+  --surface: #191523;
+  --surface2: #211b2e;
+  --border: #342b43;
+  --purple: #9c62f5;
+  --light-purple: #c6a0ff;
+  --text: #f7f3fc;
+  --muted: #aaa1b8;
+}
+
+body {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-image: radial-gradient(ellipse at 50% -18%, rgba(128, 69, 196, .16), transparent 55%);
+  background-attachment: fixed;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--light-purple);
+  outline-offset: 3px;
+}
+
+.auth-container {
+  max-width: 480px;
+  padding: 32px 20px;
+}
+
+.brand-section h1 {
+  letter-spacing: .12em;
+}
+
+.tagline {
+  font-weight: 700;
+}
+
+.auth-card,
+.create-card,
+.post-card,
+.profile-stats,
+.edit-profile-form,
+.my-post-item,
+.act-card,
+.person-row {
+  border-color: color-mix(in srgb, var(--border) 76%, transparent);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .12);
+}
+
+.auth-card {
+  border-radius: 26px;
+  padding: 30px 26px;
+}
+
+.topbar {
+  background: rgba(25, 21, 35, .9);
+  border-color: rgba(255, 255, 255, .07);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.feed-screen {
+  max-width: 760px;
+}
+
+.feed-content {
+  padding-top: 30px;
+}
+
+.feed-heading {
+  margin-bottom: 24px;
+}
+
+.feed-heading h2 {
+  font-size: clamp(26px, 6vw, 34px);
+  letter-spacing: -.04em;
+}
+
+.feed-heading p {
+  font-size: 14px;
+}
+
+.online-indicator {
+  color: var(--light-purple);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .12em;
+}
+
+.spark-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding: 21px;
+  margin: 0 0 20px;
+  overflow: hidden;
+  border: 1px solid rgba(198, 160, 255, .2);
+  border-radius: 20px;
+  background: linear-gradient(115deg, rgba(105, 61, 155, .27), rgba(31, 25, 43, .95) 65%);
+}
+
+.spark-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid rgba(218, 191, 255, .22);
+  border-radius: 14px;
+  background: rgba(169, 112, 241, .16);
+  color: #e2caff;
+  font-size: 22px;
+}
+
+.spark-eyebrow {
+  margin: 1px 0 6px;
+  color: var(--light-purple);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .13em;
+}
+
+.spark-copy h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.spark-prompt {
+  margin-top: 7px;
+  color: #d3cadf;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.spark-button {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: 2px;
+  padding: 9px 13px;
+  border: 1px solid rgba(198, 160, 255, .35);
+  border-radius: 999px;
+  background: rgba(154, 98, 245, .16);
+  color: #e2caff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.spark-button:hover {
+  background: rgba(154, 98, 245, .3);
+  transform: translateY(-1px);
+}
+
+.composer-pill,
+.composer-cam,
+.icon-btn {
+  transition: border-color .18s ease, background-color .18s ease, transform .18s ease;
+}
+
+.composer-pill:hover,
+.composer-cam:hover,
+.icon-btn:hover {
+  border-color: var(--light-purple);
+  transform: translateY(-1px);
+}
+
+.post-card {
+  padding: 19px;
+  border-radius: 20px;
+  transition: border-color .2s ease, transform .2s ease;
+}
+
+.post-card:hover {
+  border-color: rgba(198, 160, 255, .3);
+}
+
+.post-content {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.post-actions {
+  gap: 12px;
+}
+
+.action-btn {
+  padding: 8px 10px;
+  border-radius: 999px;
+}
+
+.action-btn:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.filter {
+  padding: 10px 17px;
+  font-weight: 650;
+}
+
+.filter.active {
+  background: rgba(156, 98, 245, .2);
+  border-color: rgba(198, 160, 255, .45);
+  color: #e1ccff;
+}
+
+.bottom-nav {
+  border-color: rgba(255, 255, 255, .1);
+}
+
+.nav-item {
+  cursor: pointer;
+}
+
+.nav-item.active {
+  color: #d1b3ff;
+}
+
+.profile-cover {
+  background:
+    radial-gradient(circle at 78% 24%, rgba(210, 178, 255, .65), transparent 30%),
+    linear-gradient(125deg, #28163d, #6e42a8 52%, #171022);
+}
+
+.page-pad h2 {
+  letter-spacing: -.035em;
+}
+
+.search-input,
+.comment-form input,
+.form-group input,
+.edit-profile-form input,
+.edit-profile-form textarea {
+  border-radius: 13px;
+}
+
+.no-posts {
+  padding: 42px 16px;
+  font-size: 13px;
+}
+
+:root[data-theme="light"] {
+  --bg: #f7f5fa;
+  --surface: #fff;
+  --surface2: #f1edf6;
+  --border: #e4ddec;
+  --text: #20192b;
+  --muted: #70687b;
+}
+
+[data-theme="light"] body {
+  background-image: radial-gradient(ellipse at 50% -18%, rgba(150, 100, 210, .12), transparent 55%);
+}
+
+[data-theme="light"] .topbar {
+  background: rgba(255, 255, 255, .88);
+  border-color: rgba(37, 24, 54, .08);
+}
+
+[data-theme="light"] .spark-card {
+  border-color: #e5d6f5;
+  background: linear-gradient(115deg, #f1e7fc, #fff 75%);
+}
+
+[data-theme="light"] .spark-mark {
+  border-color: #e2d3f4;
+  background: #f6efff;
+  color: #7440a9;
+}
+
+[data-theme="light"] .spark-prompt {
+  color: #554963;
+}
+
+[data-theme="light"] .spark-button,
+[data-theme="light"] .filter.active {
+  border-color: #d8c3f1;
+  background: #f1e7fc;
+  color: #63369a;
+}
+
+[data-theme="light"] .post-card:hover {
+  border-color: #d5c1eb;
+}
+
+@media (min-width: 900px) {
+  .auth-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 440px);
+    align-items: center;
+    gap: clamp(48px, 9vw, 130px);
+    max-width: 1120px;
+    min-height: 100vh;
+  }
+
+  .brand-section {
+    text-align: left;
+    margin: 0;
+  }
+
+  .brand-section .logo {
+    width: 82px;
+    height: 82px;
+  }
+
+  .brand-section h1 {
+    font-size: 52px;
+  }
+
+  .brand-section .tagline {
+    font-size: 12px;
+  }
+
+  .brand-description {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .spark-card {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 11px;
+    padding: 16px;
+  }
+
+  .spark-mark {
+    width: 36px;
+    height: 36px;
+  }
+
+  .post-card {
+    padding: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

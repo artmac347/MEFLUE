@@ -1,12 +1,12 @@
 {
-  "name": "MEFLUE - Connect, Share, Influence",
+  "name": "MEFLUE - Create, Connect, Grow",
   "short_name": "MEFLUE",
-  "description": "Your world. Your voice. Your community.",
+  "description": "A creator-first community to share your work, find inspiration, and grow together.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0910",
+  "background_color": "#100d18",
   "theme_color": "#100d18",
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

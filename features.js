@@ -6,6 +6,30 @@
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { alert("Storage is full on this device."); } };
 
+  const creatorSparks = [
+    "What small detail in your work are you especially proud of?",
+    "Share a lesson you learned the hard way while creating.",
+    "What are you making that you can't wait to share?",
+    "Show us something ordinary that inspired you this week.",
+    "What advice would you give someone starting in your field?",
+    "Describe your creative process in three words.",
+    "What is one idea you keep coming back to?",
+    "Share a tool, habit, or resource that helps you create.",
+    "What would you make if you had a free afternoon?",
+    "Celebrate a small win from your creative journey."
+  ];
+  const today = new Date();
+  const dayNumber = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
+  const sparkPrompt = creatorSparks[dayNumber % creatorSparks.length];
+  $("dailySpark").textContent = sparkPrompt;
+  $("useSparkBtn").addEventListener("click", () => {
+    $("composeInput").value = sparkPrompt;
+    $("composeCount").textContent = sparkPrompt.length + " / 500";
+    $("composeSheet").hidden = false;
+    document.body.style.overflow = "hidden";
+    $("composeInput").focus();
+  });
+
   let following = load("meflue_following", []);
   let activity = load("meflue_activity", [{ id: 1, icon: "🎉", text: "Welcome to MEFLUE! Share your first post.", ts: Date.now(), read: false }]);
   let filterMode = "foryou";
