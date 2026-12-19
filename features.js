@@ -810,6 +810,77 @@
   fresh(".filter").forEach((b, i) => { b.dataset.mode = modes[i]; b.addEventListener("click", () => setFilter(modes[i])); });
   fresh("#notificationBtn").forEach(b => b.addEventListener("click", openNotifs));
 
+
+  // ---------- phone notifications (habang buhay pa ang app sa background) ----------
+  const NKEY = "meflue_notify";
+  const notifOn = () => load(NKEY, "on") === "on";
+  const canNotify = () => typeof Notification !== "undefined" && Notification.permission === "granted" && notifOn();
+  async function pushLocal(title, body, tag) {
+    if (!canNotify() || !document.hidden) return;   // kapag nakabukas ang app, badge na lang
+    const opts = { body: (body || "").slice(0, 120), icon: "assets/icon-192.png", badge: "assets/icon-192.png", tag: tag || "meflue", renotify: true };
+    try {
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if (reg && reg.showNotification) { await reg.showNotification(title, opts); return; }
+      new Notification(title, opts);
+    } catch (e) { /* hindi pinayagan ng device: okay lang */ }
+  }
+  let seenNotifIds = null, chatLastAt = null;
+  function alertNewNotifs(arr) {
+    if (!seenNotifIds) { seenNotifIds = new Set(arr.map(n => n.id)); return; }
+    arr.forEach(n => {
+      if (seenNotifIds.has(n.id)) return;
+      seenNotifIds.add(n.id);
+      if (n.read) return;
+      const v = cloudNotif(n);
+      pushLocal("MEFLUE", v.text, "n_" + n.id);
+    });
+  }
+  function alertNewChats(arr) {
+    const me = cloud() && cloud().uid();
+    if (!chatLastAt) { chatLastAt = {}; arr.forEach(c => { chatLastAt[c.id] = c.lastAt; }); return; }
+    arr.forEach(c => {
+      const prev = chatLastAt[c.id] || 0;
+      chatLastAt[c.id] = c.lastAt;
+      if (c.lastAt <= prev || !c.lastFrom || c.lastFrom === me) return;
+      const u = usersByUid[c.other] || {};
+      pushLocal(u.displayName || u.username || "New message", c.lastMessage, "c_" + c.id);
+    });
+  }
+
+  // Settings: button para i-on ang phone notifications
+  (function notifSetting() {
+    const anchor = $("soundSeg");
+    if (!anchor) return;
+    const h = createElement("h3", "", "Phone notifications");
+    const note = createElement("p", "", "");
+    note.style.cssText = "margin:6px 0 10px;opacity:.75;font-size:.9rem";
+    const btn = createElement("button", "post-btn", ""); btn.type = "button";
+    anchor.after(h, note, btn);
+    function paintSetting() {
+      if (typeof Notification === "undefined") { note.textContent = "Hindi supported ng browser/device na ito."; btn.hidden = true; return; }
+      btn.hidden = false;
+      if (Notification.permission === "denied") {
+        note.textContent = "Naka-block. I-allow sa Chrome: ⋮ → Settings → Site settings → Notifications → MEFLUE.";
+        btn.hidden = true;
+      } else if (Notification.permission === "granted") {
+        note.textContent = notifOn()
+          ? "On ✓ — makakatanggap ka ng notification kapag may message, like, comment o follow habang nasa background ang app."
+          : "Naka-off.";
+        btn.textContent = notifOn() ? "Turn off" : "Turn on";
+      } else {
+        note.textContent = "I-on para may notification ka kahit nasa ibang app ka.";
+        btn.textContent = "🔔 Enable notifications";
+      }
+    }
+    btn.addEventListener("click", async () => {
+      if (Notification.permission === "granted") { save(NKEY, notifOn() ? "off" : "on"); paintSetting(); return; }
+      const r = await Notification.requestPermission();
+      if (r === "granted") { save(NKEY, "on"); pushLocal("MEFLUE", "Naka-on na ang notifications! 💜", "test"); }
+      paintSetting();
+    });
+    paintSetting();
+  })();
+
   // ---------- profile ----------
   const _renderProfile = renderProfile;
   renderProfile = function () {
@@ -918,16 +989,18 @@
     setVerified(v) { verified = !!v; updateVerifyBanner(); },
     setNotifs(arr) {
       notifs = (arr || []).sort((a, b) => b.ts - a.ts);
+      alertNewNotifs(notifs);
       updateBadge();
       if (!$("notifSheet").hidden) fillList($("notifList"));
       if (visible("activityPage")) renderActivity();
     },
     setChats(arr) {
       chats = arr || [];
+      alertNewChats(chats);
       updateBadge();
       if (visible("messagesPage")) renderMessages();
     },
-    reset() { verified = true; updateVerifyBanner(); closeChat(true); usersByUid = {}; following = []; followersCount = 0; notifs = []; chats = []; updateBadge(); }
+    reset() { verified = true; updateVerifyBanner(); closeChat(true); usersByUid = {}; following = []; followersCount = 0; notifs = []; chats = []; seenNotifIds = null; chatLastAt = null; updateBadge(); }
   };
 
   updateBadge();

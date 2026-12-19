@@ -1,6 +1,6 @@
 // MEFLUE service worker: network-first, so updates show right away,
 // with cache fallback so the app still opens offline.
-const CACHE = "meflue-v6";
+const CACHE = "meflue-v7";
 const FILES = [
   "./",
   "./index.html",
@@ -44,5 +44,16 @@ self.addEventListener("fetch", event => {
         return response;
       })
       .catch(() => caches.match(event.request))
+  );
+});
+
+// pag-tap sa notification: buksan o ibalik sa harap ang app
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+      for (const c of list) { if ("focus" in c) return c.focus(); }
+      return self.clients.openWindow("./");
+    })
   );
 });
