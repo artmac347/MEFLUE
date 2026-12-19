@@ -93,8 +93,10 @@
     #dSearchRes .sr-row:hover{background:var(--m-in)}
     #dSearchRes .sr-row .avatar{width:36px;height:36px;flex:none}
     #dSearchRes .sr-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    #feedScreen{padding-left:250px !important;padding-right:320px !important;box-sizing:border-box}
-    #feedScreen .feed-content,#feedScreen .page-pad{max-width:660px;margin:0 auto !important;padding-top:76px !important;padding-bottom:60px !important;box-sizing:border-box}
+    #feedScreen{width:100% !important;max-width:none !important;margin:0 !important;padding-left:250px !important;padding-right:320px !important;padding-bottom:0 !important;box-sizing:border-box}
+    #feedScreen .feed-content,#feedScreen .page-pad{width:100%;max-width:680px;margin:0 auto !important;padding-top:76px !important;padding-bottom:60px !important;box-sizing:border-box}
+    #feedScreen .profile-page{max-width:700px;margin:0 auto !important;padding-top:60px !important}
+    #feedScreen .profile-cover{border-radius:0 0 18px 18px}
     .verify-banner{margin-top:72px !important}
     #dSide{display:flex;flex-direction:column;gap:4px;position:fixed;top:60px;left:0;bottom:0;width:240px;padding:14px 12px;overflow-y:auto;
       box-sizing:border-box;border-right:1px solid var(--m-line);background:var(--m-bg);z-index:40}
