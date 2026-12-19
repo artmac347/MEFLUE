@@ -2,8 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="A creator-first community to share your work, find inspiration, and grow together.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#100d18">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,7 +12,7 @@
   <link rel="icon" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 
-  <title>MEFLUE — Create. Connect. Grow.</title>
+  <title>MEFLUE - Connect & Share</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,9 +23,9 @@
     <section class="brand-section">
       <img src="assets/v1.png" alt="MEFLUE Logo" class="logo">
       <h1>MEFLUE<span>.</span></h1>
-      <p class="tagline">CREATE. CONNECT. GROW.</p>
+      <p class="tagline">Connect. Share. Influence.</p>
       <p class="brand-description">
-        A more thoughtful space for people who make things.
+        Your world. Your voice. Your community.
       </p>
     </section>
 
@@ -93,21 +92,11 @@
 
       <div class="feed-heading">
         <div>
-          <h2>Your creator feed</h2>
-          <p>Fresh ideas, good people, and room to grow.</p>
+          <h2>Explore</h2>
+          <p>Your community, all in one place.</p>
         </div>
-        <span class="online-indicator">MADE FOR MAKERS</span>
+        <span class="online-indicator">● Online</span>
       </div>
-
-      <section class="spark-card" aria-labelledby="sparkTitle">
-        <div class="spark-mark" aria-hidden="true">✦</div>
-        <div class="spark-copy">
-          <p class="spark-eyebrow">A LITTLE CREATIVE MOMENT</p>
-          <h3 id="sparkTitle">Today's creator spark</h3>
-          <p id="dailySpark" class="spark-prompt"></p>
-        </div>
-        <button type="button" class="spark-button" id="useSparkBtn">Try this prompt <span aria-hidden="true">↗</span></button>
-      </section>
 
       <!-- CREATE POST -->
       <section class="create-card">
@@ -356,6 +345,7 @@
   <script src="firebase-config.js"></script>
   <script src="script.js"></script>
   <script src="features.js"></script>
+  <script src="social.js"></script>
   <script type="module" src="cloud.js"></script>
   <script>
     if ("serviceWorker" in navigator) {

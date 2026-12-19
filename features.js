@@ -6,30 +6,6 @@
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { alert("Storage is full on this device."); } };
 
-  const creatorSparks = [
-    "What small detail in your work are you especially proud of?",
-    "Share a lesson you learned the hard way while creating.",
-    "What are you making that you can't wait to share?",
-    "Show us something ordinary that inspired you this week.",
-    "What advice would you give someone starting in your field?",
-    "Describe your creative process in three words.",
-    "What is one idea you keep coming back to?",
-    "Share a tool, habit, or resource that helps you create.",
-    "What would you make if you had a free afternoon?",
-    "Celebrate a small win from your creative journey."
-  ];
-  const today = new Date();
-  const dayNumber = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
-  const sparkPrompt = creatorSparks[dayNumber % creatorSparks.length];
-  $("dailySpark").textContent = sparkPrompt;
-  $("useSparkBtn").addEventListener("click", () => {
-    $("composeInput").value = sparkPrompt;
-    $("composeCount").textContent = sparkPrompt.length + " / 500";
-    $("composeSheet").hidden = false;
-    document.body.style.overflow = "hidden";
-    $("composeInput").focus();
-  });
-
   let following = load("meflue_following", []);
   let activity = load("meflue_activity", [{ id: 1, icon: "🎉", text: "Welcome to MEFLUE! Share your first post.", ts: Date.now(), read: false }]);
   let filterMode = "foryou";
@@ -63,7 +39,9 @@
     updateBadge();
   }
 
+  const hooks = [];
   function updateBadge() {
+    hooks.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
     const b = $("notifBadge"); if (!b) return;
     const n = cloud() ? notifs.filter(a => !a.read).length : activity.filter(a => !a.read).length;
     b.hidden = !n; b.textContent = n > 9 ? "9+" : n;
@@ -271,6 +249,8 @@
     if (n.type === "like") return { icon: "❤️", text: who + " liked your post" + (n.text ? ": “" + n.text + "”" : "") };
     if (n.type === "comment") return { icon: "💬", text: who + " commented: “" + (n.text || "") + "”" };
     if (n.type === "follow") return { icon: "➕", text: who + " started following you" };
+    if (n.type === "friend") return { icon: "👥", text: who + " sent you a friend request" };
+    if (n.type === "friendok") return { icon: "🤝", text: who + " accepted your friend request" };
     return { icon: "🔔", text: who };
   }
   function notifItem(a) {
@@ -355,6 +335,7 @@
     if (page === "explore") renderExplore();
     if (page === "activity") renderActivity();
     if (page === "messages") renderMessages();
+    hooks.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
     window.scrollTo(0, 0);
   };
   function visible(id) { const el = $(id); return el && !el.hidden; }
@@ -367,6 +348,7 @@
     const mine = document.querySelector(".my-avatar"); if (mine) paint(mine, activeUsername, cloud() ? cloud().uid() : null);
     updateBadge();
     if (openUid && $("userPage") && !$("userPage").hidden) renderUserSheet();
+    hooks.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
   }
 
   // ---------- photo viewer (parang FB/IG) ----------
@@ -475,6 +457,7 @@
     mbtn.type = "button";
     mbtn.addEventListener("click", () => { closeUserPage(); openChat(uid); });
     btns.append(followBtn(u.username || name, uid), mbtn);
+    if (window.MEFLUE && MEFLUE.friendBtn) btns.append(MEFLUE.friendBtn(uid));
     heading.append(av, btns);
 
     const info = createElement("div", "profile-info");
@@ -1004,6 +987,12 @@
   });
 
   window.MEFLUE = {
+    hooks, pages,
+    api: {
+      paint, ago, openUser, openChat, showPage, openSheet, closeSheet, compressImage, openNotifs, setFilter,
+      users: () => usersByUid, notifs: () => notifs, unreadChats, following: () => following,
+      toggleFollow, me: () => ({ name: activeUsername, profile: profileData })
+    },
     setPosts(arr) { posts.length = 0; arr.forEach(p => posts.push(p)); refresh(); },
     afterLogin() { showPage("home"); setFilter("foryou"); refresh(); },
     refresh,

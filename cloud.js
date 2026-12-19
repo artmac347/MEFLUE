@@ -104,6 +104,31 @@ function start() {
       notify(targetUid, "follow", "follow_" + user.uid + "_" + targetUid, null, "");
     }),
 
+
+    // ---------- stories (24 oras) ----------
+    addStory: (image, caption) => run(() => addDoc(collection(db, "stories"), {
+      uid: user.uid, username: activeUsername.slice(0, 30), image,
+      caption: String(caption || "").slice(0, 100), createdAt: serverTimestamp()
+    })),
+    deleteStory: id => run(() => deleteDoc(doc(db, "stories", id))),
+
+    // ---------- friend requests ----------
+    sendFriendRequest: target => run(async () => {
+      if (!target || target === user.uid) return;
+      await setDoc(doc(db, "friendRequests", user.uid + "_" + target),
+        { from: user.uid, to: target, fromName: activeUsername.slice(0, 30), createdAt: serverTimestamp() });
+      notify(target, "friend", "freq_" + user.uid + "_" + target, null, "");
+    }),
+    cancelFriendRequest: target => run(() => deleteDoc(doc(db, "friendRequests", user.uid + "_" + target))),
+    declineFriendRequest: from => run(() => deleteDoc(doc(db, "friendRequests", from + "_" + user.uid))),
+    acceptFriendRequest: from => run(async () => {
+      await setDoc(doc(db, "friends", chatId(from)),
+        { members: [user.uid, from].sort(), createdAt: serverTimestamp() });
+      await deleteDoc(doc(db, "friendRequests", from + "_" + user.uid));
+      notify(from, "friendok", "fok_" + user.uid + "_" + from, null, "");
+    }),
+    unfriend: other => run(() => deleteDoc(doc(db, "friends", chatId(other)))),
+
     // ---------- notifications ----------
     markNotifsRead: ids => ids.forEach(id =>
       updateDoc(doc(db, "notifications", id), { read: true }).catch(() => {})),
@@ -220,6 +245,28 @@ function start() {
         return { id: d.id, other, lastMessage: x.lastMessage || "", lastFrom: x.lastFrom,
                  lastAt: ms(x.lastAt), lastRead: (x.lastRead && x.lastRead[myUid]) || 0 };
       })), report));
+
+
+    // stories (huling 60; 24 oras lang ang ipinapakita)
+    unsubs.push(onSnapshot(
+      query(collection(db, "stories"), orderBy("createdAt", "desc"), limit(60)),
+      snap => {
+        const arr = snap.docs.map(d => { const x = d.data();
+          return { id: d.id, uid: x.uid, username: x.username, image: x.image, caption: x.caption || "", at: ms(x.createdAt) }; });
+        MEFLUE.setStories(arr);
+        // linisin ang sarili kong expired stories
+        arr.filter(s => s.uid === myUid && Date.now() - s.at > 86400000)
+           .forEach(s => deleteDoc(doc(db, "stories", s.id)).catch(() => {}));
+      }, report));
+
+    // friend requests (papasok / palabas) at mga friend ko
+    let reqIn = [], reqOut = [];
+    unsubs.push(onSnapshot(query(collection(db, "friendRequests"), where("to", "==", myUid)),
+      snap => { reqIn = snap.docs.map(d => ({ uid: d.data().from, ts: ms(d.data().createdAt) })); MEFLUE.setFriendRequests(reqIn, reqOut); }, report));
+    unsubs.push(onSnapshot(query(collection(db, "friendRequests"), where("from", "==", myUid)),
+      snap => { reqOut = snap.docs.map(d => d.data().to); MEFLUE.setFriendRequests(reqIn, reqOut); }, report));
+    unsubs.push(onSnapshot(query(collection(db, "friends"), where("members", "array-contains", myUid)),
+      snap => MEFLUE.setFriends(snap.docs.map(d => (d.data().members || []).find(m => m !== myUid)).filter(Boolean)), report));
 
     // ilan ang sumusunod sa akin
     unsubs.push(onSnapshot(

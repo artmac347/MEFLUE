@@ -7,6 +7,7 @@ const FILES = [
   "./style.css",
   "./script.js",
   "./features.js",
+  "./social.js",
   "./cloud.js",
   "./firebase-config.js",
   "./manifest.json",
