@@ -13,6 +13,61 @@
   const DAY = 86400000;
   const nm = uid => { const u = A.users()[uid] || {}; return u.displayName || u.username || "User"; };
 
+
+  // ---------------------------------------------------------------- ICONS (malinis na line icons, sumusunod sa kulay ng theme)
+  const P = {
+    home: '<path d="M12 2.6 2.4 11.1c-.4.4-.1 1.1.5 1.1H5v8.2c0 .6.4 1 1 1h4v-6h4v6h4c.6 0 1-.4 1-1v-8.2h2.1c.6 0 .9-.7.5-1.1z"/>',
+    explore: '<path fill-rule="evenodd" d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.3 4.3a1.1 1.1 0 0 1-1.6 1.6l-4.3-4.3A7.5 7.5 0 1 1 10.5 3zm0 2.2a5.3 5.3 0 1 0 0 10.6 5.3 5.3 0 0 0 0-10.6z"/>',
+    friends: '<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.6 0-7 1.8-7 4.5V20h14v-2.5C16 14.8 12.6 13 9 13zm7.2-2.1a3.6 3.6 0 0 0 0-6.8 5 5 0 0 1 0 6.8zM18 13.2c2.3.7 4 2.2 4 4.3V20h-4v-2.5c0-1.7-.7-3.2-2-4.3.7-.1 1.4-.1 2 0z"/>',
+    messages: '<path d="M12 2C6.5 2 2 6.1 2 11.3c0 2.9 1.4 5.4 3.6 7.1V22l3.3-1.8c1 .3 2 .4 3.1.4 5.5 0 10-4.1 10-9.3S17.5 2 12 2z"/>',
+    bell: '<path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22zm7-6.5V11a7 7 0 0 0-5.5-6.8V3.5a1.5 1.5 0 0 0-3 0v.7A7 7 0 0 0 5 11v4.5l-1.7 1.7c-.3.3-.1.8.3.8h16.8c.4 0 .6-.5.3-.8z"/>',
+    bellOff: '<path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22zm7-6.5V11a7 7 0 0 0-5.5-6.8V3.5a1.5 1.5 0 0 0-3 0v.7A7 7 0 0 0 5 11v4.5l-1.7 1.7c-.3.3-.1.8.3.8h16.8c.4 0 .6-.5.3-.8z"/><path d="M3.3 4.7 4.7 3.3l16 16-1.4 1.4z"/>',
+    profile: '<path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v1.2c0 .5.3.8.8.8h14.4c.5 0 .8-.3.8-.8V19c0-2.8-3.6-5-8-5z"/>',
+    settings: '<path fill-rule="evenodd" d="M19.4 13a7.7 7.7 0 0 0 0-2l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7.4 7.4 0 0 0-1.7-1l-.4-2.5a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.5c-.6.2-1.2.6-1.7 1l-2.4-1a.5.5 0 0 0-.6.2L2.6 8.8a.5.5 0 0 0 .1.6l2 1.6a7.7 7.7 0 0 0 0 2l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3c.1.2.4.3.6.2l2.4-1c.5.4 1.1.8 1.7 1l.4 2.5c0 .2.2.4.5.4h3.8c.3 0 .5-.2.5-.4l.4-2.5c.6-.2 1.2-.6 1.7-1l2.4 1c.2.1.5 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/>',
+    plus: '<path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/>',
+    minus: '<path d="M5 11h14v2H5z"/>',
+    heart: '<path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 21.5l8.8-8.8a5 5 0 0 0 0-7.1z"/>',
+    heartO: '<path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 21.5l8.8-8.8a5 5 0 0 0 0-7.1z"/>',
+    comment: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.7A8 8 0 1 1 21 12z"/>',
+    trash: '<path d="M9 3h6l1 1.5h4v2H4v-2h4zM5.5 8h13l-1 12.2a1.5 1.5 0 0 1-1.5 1.3H8a1.5 1.5 0 0 1-1.5-1.3z"/>',
+    camera: '<path fill-rule="evenodd" d="M9 4 7.6 6H5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3V9a3 3 0 0 0-3-3h-2.6L15 4zm3 5.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/>',
+    close: '<path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/>',
+    back: '<path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/>',
+    check: '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/>',
+    moon: '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>',
+    sun: '<path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v3h-2zM11 20h2v3h-2zM1 11h3v2H1zM20 11h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zM16.3 17.7l1.4-1.4 2.1 2.1-1.4 1.4zM4.2 18.4l2.1-2.1 1.4 1.4-2.1 2.1zM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1z"/>',
+    phone: '<path fill-rule="evenodd" d="M8 1h8a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm4 18.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM8 4v14h8V4z"/>',
+    userAdd: '<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.9 0-7 2-7 4.6V20h9.2a6.5 6.5 0 0 1-.1-1.2c0-2 .9-3.8 2.4-5-1.3-.5-2.7-.8-4.5-.8zM19 13v3h3v2h-3v3h-2v-3h-3v-2h3v-3z"/>',
+    edit: '<path d="M3 17.3V21h3.7l10.9-10.9-3.7-3.7zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7z"/>',
+    smile: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8.5 8.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM12 18c-2.3 0-4.2-1.3-5-3h10c-.8 1.7-2.7 3-5 3z"/>',
+    mail: '<path d="M3 5h18a1 1 0 0 1 1 1v.5l-10 6.2L2 6.5V6a1 1 0 0 1 1-1zM2 8.8l10 6.2 10-6.2V18a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>'
+  };
+  // mga emoji na papalitan ng icon (sa loob lang ng buttons / icon slots, hindi sa post text)
+  const EMO = { "⚙": "settings", "🔔": "bell", "🔕": "bellOff", "💬": "messages", "👥": "friends", "🤝": "friends",
+    "🌙": "moon", "☀": "sun", "📱": "phone", "⌂": "home", "⌕": "explore", "＋": "plus", "➕": "userAdd", "➖": "minus",
+    "♡": "heartO", "♥": "heart", "❤": "heart", "◯": "comment", "◎": "profile", "🗑": "trash", "📷": "camera",
+    "✕": "close", "←": "back", "✓": "check", "🎉": "bell", "📝": "edit", "✏": "edit", "📧": "mail", "☺": "smile" };
+  const OUTLINE = { heartO: 1, comment: 1 };
+  function icon(name) {
+    const w = document.createElement("span");
+    w.className = "mi-wrap";
+    w.innerHTML = '<svg class="mi' + (OUTLINE[name] ? " mi-o" : "") + '" viewBox="0 0 24 24" aria-hidden="true">' + (P[name] || "") + "</svg>";
+    return w.firstChild;
+  }
+  // palitan ang emoji/text sa loob ng button pero iwan ang badge
+  function swapIcon(btn, name) {
+    if (!btn) return;
+    [...btn.childNodes].forEach(n => { if (n.nodeType === 3 || (n.nodeType === 1 && n.classList.contains("mi"))) n.remove(); });
+    btn.prepend(icon(name));
+  }
+  const style2 = el("style");
+  style2.textContent = ".mi{width:1.15em;height:1.15em;fill:currentColor;stroke:none;vertical-align:-.2em;flex:none}" +
+    ".mi-o{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}" +
+    ".mi-t{margin-right:.45em}" +
+    ".icon-btn .mi{width:20px;height:20px;margin:0}.nav-item span .mi{width:1em;height:1em;margin:0}#dSide .ds-ic .mi{width:22px;height:22px}" +
+    ".composer-cam .mi{width:22px;height:22px;margin:0}.notif-icon .mi{width:20px;height:20px;margin:0}.sv-btn .mi,.u-back .mi{margin:0}";
+  document.head.append(style2);
+
   let stories = [], reqIn = [], reqOut = [], friends = [];
 
   // ---------------------------------------------------------------- CSS
@@ -216,7 +271,7 @@
 
   // mobile header button
   const fBtn = el("button", "icon-btn"); fBtn.id = "friendBtn"; fBtn.type = "button"; fBtn.setAttribute("aria-label", "Friends");
-  fBtn.append(document.createTextNode("👥"));
+  fBtn.append(icon("friends"));
   const fBadge = el("i", "badge", "0"); fBadge.hidden = true; fBtn.append(fBadge);
   (($("msgBtn") || $("notificationBtn"))).after(fBtn);
   fBtn.onclick = () => A.showPage("friends");
@@ -224,13 +279,13 @@
   // ---------------------------------------------------------------- DESKTOP: sidebar, right panel, search
   const side = el("nav"); side.id = "dSide";
   const items = [
-    ["home", "🏠", "Home"], ["explore", "🔎", "Explore"], ["friends", "👥", "Friends"],
-    ["messages", "💬", "Messages"], ["notif", "🔔", "Notifications"], ["profile", "👤", "Profile"], ["settings", "⚙️", "Settings"]
+    ["home", "home", "Home"], ["explore", "explore", "Explore"], ["friends", "friends", "Friends"],
+    ["messages", "messages", "Messages"], ["notif", "bell", "Notifications"], ["profile", "profile", "Profile"], ["settings", "settings", "Settings"]
   ];
   const sideEls = {};
   items.forEach(([k, ic, label]) => {
     const b = el("button", "ds-item"); b.type = "button";
-    b.append(el("span", "ds-ic", ic), el("span", "", label));
+    const ico = el("span", "ds-ic"); ico.append(icon(ic)); b.append(ico, el("span", "", label));
     const bd = el("span", "ds-bd", "0"); bd.hidden = true; b.append(bd);
     b.onclick = () => { if (k === "notif") A.openNotifs(); else if (k === "settings") $("settingsBtn").click(); else A.showPage(k); };
     side.append(b); sideEls[k] = { b, bd };
@@ -444,5 +499,54 @@
   M.setFriends = arr => { friends = arr || []; renderAll(); if ($("userPage") && !$("userPage").hidden) M.refresh(); };
   const reset0 = M.reset;
   M.reset = function () { reset0.apply(this, arguments); stories = []; reqIn = []; reqOut = []; friends = []; closeStories(); renderAll(); };
+  // header + bottom nav icons
+  swapIcon($("settingsBtn"), "settings"); swapIcon($("notificationBtn"), "bell"); swapIcon($("msgBtn"), "messages");
+  const navIc = { home: "home", explore: "explore", create: "plus", activity: "heart", profile: "profile" };
+  document.querySelectorAll(".nav-item").forEach(b => {
+    const sp = b.querySelector("span"), n = navIc[b.dataset.page];
+    if (sp && n) { sp.textContent = ""; sp.append(icon(n)); }
+  });
   renderAll();
+
+  // ---------------------------------------------------------------- emoji -> icon (sa buttons at icon slots lang)
+  (function () {
+    const keys = Object.keys(EMO);
+    const re = new RegExp("^(\\s*)(" + keys.join("|") + ")\\uFE0F?\\s*");
+    const SEL = "button, .notif-icon, .nav-item span";
+    let busy = false, queued = false;
+    function fix(root) {
+      const els = root.nodeType === 1 ? (root.matches(SEL) ? [root] : []).concat([...root.querySelectorAll(SEL)]) : [];
+      els.forEach(e => {
+        [...e.childNodes].forEach(n => {
+          if (n.nodeType !== 3) return;
+          const m = re.exec(n.nodeValue);
+          if (!m) return;
+          const rest = n.nodeValue.slice(m[0].length);
+          const ic = icon(EMO[m[2]]);
+          if (rest) ic.classList.add("mi-t");
+          n.nodeValue = rest;
+          e.insertBefore(ic, n);
+          if (!rest) n.remove();
+        });
+      });
+    }
+    function run(nodes) {
+      busy = true;
+      try { nodes.forEach(fix); } finally { busy = false; }
+    }
+    let pending = new Set();
+    const mo = new MutationObserver(list => {
+      if (busy) return;
+      list.forEach(r => {
+        if (r.type === "characterData") { const p = r.target.parentElement; if (p) pending.add(p); }
+        else r.addedNodes.forEach(n => { if (n.nodeType === 1) pending.add(n); });
+      });
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(() => { queued = false; const arr = [...pending]; pending = new Set(); run(arr); });
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    run([document.body]);
+  })();
 })();

@@ -92,6 +92,68 @@
     return b;
   }
 
+  // ---------- reactions ----------
+  const REACTS = ["❤️", "👍", "😂", "😮", "😢", "😡"];
+  const MORE_REACTS = ["🔥", "👏", "🙏", "😍", "🥰", "😘", "🤣", "😎", "🤩", "😭", "😅", "😉", "🤔", "😴", "🥳", "💯",
+    "💜", "💙", "💚", "🧡", "💔", "✨", "🎉", "👀", "🤝", "💪", "🙌", "👎", "😤", "🤯", "😱", "🫶"];
+  function reactSummary(post) {
+    const counts = {};
+    const r = post.reacts || {};
+    Object.values(r).forEach(e => { if (typeof e === "string") counts[e] = (counts[e] || 0) + 1; });
+    let tracked = Object.keys(r).length;
+    const legacy = Math.max(0, (post.likes || 0) - tracked);
+    if (legacy) counts["❤️"] = (counts["❤️"] || 0) + legacy;
+    if (post.myReact && !Object.keys(r).length && !counts[post.myReact]) counts[post.myReact] = 1;
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]).join("");
+  }
+  function closeReactPicker() { const p = $("reactPicker"); if (p) p.remove(); }
+  function openReactPicker(anchor, onPick, current) {
+    closeReactPicker();
+    const pk = createElement("div", "react-picker"); pk.id = "reactPicker";
+    const row = createElement("div", "rp-row");
+    const grid = createElement("div", "rp-grid"); grid.hidden = true;
+    const pick = e => { closeReactPicker(); onPick(e); };
+    REACTS.forEach(e => {
+      const b = createElement("button", "rp-e" + (e === current ? " on" : ""), e); b.type = "button";
+      b.addEventListener("click", () => pick(e)); row.append(b);
+    });
+    const more = createElement("button", "rp-e rp-plus", "＋"); more.type = "button"; more.setAttribute("aria-label", "More emojis");
+    more.addEventListener("click", () => { grid.hidden = !grid.hidden; place(); });
+    row.append(more);
+    MORE_REACTS.forEach(e => {
+      const b = createElement("button", "rp-e" + (e === current ? " on" : ""), e); b.type = "button";
+      b.addEventListener("click", () => pick(e)); grid.append(b);
+    });
+    pk.append(row, grid);
+    document.body.append(pk);
+    function place() {
+      const r = anchor.getBoundingClientRect(), w = pk.offsetWidth, h = pk.offsetHeight;
+      let left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+      let top = r.top - h - 8; if (top < 8) top = r.bottom + 8;
+      pk.style.left = left + "px"; pk.style.top = top + "px";
+    }
+    place();
+    setTimeout(() => {
+      const off = ev => { if (!pk.contains(ev.target)) { closeReactPicker(); document.removeEventListener("pointerdown", off, true); } };
+      document.addEventListener("pointerdown", off, true);
+    }, 0);
+  }
+  const rcss = document.createElement("style");
+  rcss.textContent = `
+    .react-picker{position:fixed;z-index:1300;background:var(--surface2,#1c1826);border:1px solid var(--border,#2c2640);border-radius:26px;
+      padding:6px 8px;box-shadow:0 8px 28px rgba(0,0,0,.45);max-width:calc(100vw - 16px)}
+    .react-picker .rp-row{display:flex;gap:2px;align-items:center}
+    .react-picker .rp-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;margin-top:6px;padding-top:6px;border-top:1px solid var(--border,#2c2640)}
+    .react-picker .rp-e{background:none;border:0;font-size:1.65rem;line-height:1;padding:6px;border-radius:50%;cursor:pointer;color:inherit;transition:transform .12s}
+    .react-picker .rp-e:active,.react-picker .rp-e:hover{transform:scale(1.3)}
+    .react-picker .rp-e.on{background:rgba(147,51,234,.28)}
+    .react-picker .rp-plus{font-size:1.25rem;opacity:.8}
+    .react-picker .rp-plus .mi{width:1.1em;height:1.1em}
+    .react-sum{font-size:.9rem;opacity:.85;margin:10px 2px 0;letter-spacing:1px}
+    .action-btn.react-more{padding-left:10px;padding-right:10px}
+    .action-btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}`;
+  document.head.append(rcss);
+
   // ---------- post card ----------
   function buildPost(post) {
     const mine = (cloud() && post.uid) ? post.uid === cloud().uid() : post.username === activeUsername;
@@ -118,22 +180,33 @@
     }
     const actions = createElement("div", "post-actions");
 
-    const likeBtn = createElement("button", post.liked ? "action-btn liked" : "action-btn",
-      `${post.liked ? "♥" : "♡"} ${post.likes} Likes`);
+    const myR = post.myReact || (post.liked ? "❤️" : "");
+    const likeBtn = createElement("button", myR ? "action-btn liked" : "action-btn",
+      `${!myR ? "♡" : (myR === "❤️" ? "♥" : myR)} ${post.likes} Likes`);
+    const moreBtn = createElement("button", "action-btn react-more", "☺");
+    moreBtn.type = "button"; moreBtn.setAttribute("aria-label", "Choose a reaction");
     const commentBtn = createElement("button", "action-btn", `◯ ${post.comments.length} Comments`);
     likeBtn.type = commentBtn.type = "button";
-    likeBtn.addEventListener("click", () => {
-      const c = cloud();
-      if (c) {
-        if (!post.liked) log("♥", "You liked " + (mine ? "your" : post.username + "'s") + " post");
-        c.toggleLike(post); return;
+    const who = mine ? "your" : post.username + "'s";
+    function doReact(emoji) {
+      const was = myR;
+      if (cloud()) {
+        if (was !== emoji) log(emoji === "❤️" ? "♥" : emoji, "You reacted " + emoji + " to " + who + " post");
+        cloud().react(post, emoji); return;
       }
-      post.liked = !post.liked; post.likes += post.liked ? 1 : -1;
-      savePosts();
-      if (post.liked) log("♥", "You liked " + (mine ? "your" : post.username + "'s") + " post");
-      refresh();
-    });
-    actions.append(likeBtn, commentBtn);
+      if (was === emoji) { post.myReact = ""; post.liked = false; post.likes = Math.max(0, post.likes - 1); }
+      else { if (!was) post.likes += 1; post.myReact = emoji; post.liked = true; log(emoji === "❤️" ? "♥" : emoji, "You reacted " + emoji + " to " + who + " post"); }
+      savePosts(); refresh();
+    }
+    let held = false, holdT = null;
+    const startHold = () => { held = false; clearTimeout(holdT); holdT = setTimeout(() => { held = true; openReactPicker(likeBtn, doReact, myR); }, 450); };
+    const endHold = () => clearTimeout(holdT);
+    likeBtn.addEventListener("pointerdown", startHold);
+    ["pointerup", "pointerleave", "pointercancel"].forEach(ev => likeBtn.addEventListener(ev, endHold));
+    likeBtn.addEventListener("contextmenu", e => e.preventDefault());
+    likeBtn.addEventListener("click", () => { if (held) { held = false; return; } doReact(myR || "❤️"); });
+    moreBtn.addEventListener("click", () => openReactPicker(moreBtn, doReact, myR));
+    actions.append(likeBtn, moreBtn, commentBtn);
 
     if (mine) {
       const del = createElement("button", "action-btn", "🗑 Delete");
@@ -180,6 +253,11 @@
 
     card.append(header, content);
     if (imgEl) card.append(imgEl);
+    const sumE = reactSummary(post);
+    if (sumE) {
+      const sum = createElement("div", "react-sum", sumE + "  " + post.likes);
+      card.append(sum);
+    }
     card.append(actions, area);
     return card;
   }
@@ -246,7 +324,13 @@
   // ---------- notifications / activity ----------
   function cloudNotif(n) {
     const who = dname(n.from, n.fromName || "Someone");
-    if (n.type === "like") return { icon: "❤️", text: who + " liked your post" + (n.text ? ": “" + n.text + "”" : "") };
+    if (n.type === "like") {
+      const m = /^(\p{Extended_Pictographic}\uFE0F?)\s?/u.exec(n.text || "");
+      const body = m ? (n.text || "").slice(m[0].length) : (n.text || "");
+      const tail = body ? ": “" + body + "”" : "";
+      return m ? { icon: m[1], text: who + " reacted " + m[1] + " to your post" + tail }
+               : { icon: "❤️", text: who + " liked your post" + tail };
+    }
     if (n.type === "comment") return { icon: "💬", text: who + " commented: “" + (n.text || "") + "”" };
     if (n.type === "follow") return { icon: "➕", text: who + " started following you" };
     if (n.type === "friend") return { icon: "👥", text: who + " sent you a friend request" };

@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, serverTimestamp }
+import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, deleteField, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const cfg = window.FIREBASE_CONFIG;
@@ -88,6 +88,20 @@ function start() {
         likedBy: post.liked ? arrayRemove(user.uid) : arrayUnion(user.uid)
       });
       if (!post.liked) notify(post.uid, "like", "like_" + post._id + "_" + user.uid, post, post.content);
+    }),
+    // reaction: ❤️ 👍 😂 😮 😢 😡 ... (likedBy = sino ang may reaction; reacts = anong emoji)
+    react: (post, emoji) => run(async () => {
+      const was = post.myReact || (post.liked ? "❤️" : "");
+      const upd = {};
+      if (was === emoji) {
+        upd.likedBy = arrayRemove(user.uid);
+        upd["reacts." + user.uid] = deleteField();
+      } else {
+        upd.likedBy = arrayUnion(user.uid);
+        upd["reacts." + user.uid] = emoji;
+      }
+      await updateDoc(ref(post), upd);
+      if (was !== emoji && !post.liked) notify(post.uid, "like", "like_" + post._id + "_" + user.uid, post, emoji + " " + post.content);
     }),
     comment: (post, text) => run(async () => {
       await updateDoc(ref(post), {
@@ -202,6 +216,8 @@ function start() {
             _id: d.id, uid: x.uid, username: x.username, time: "",
             content: x.content, image: x.image || "", likes: likedBy.length,
             liked: user ? likedBy.includes(user.uid) : false,
+            reacts: x.reacts || {},
+            myReact: (user && x.reacts && x.reacts[user.uid]) || "",
             comments: x.comments || []
           };
         }));
