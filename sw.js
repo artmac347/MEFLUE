@@ -1,6 +1,6 @@
 // MEFLUE service worker: network-first, so updates show right away,
 // with cache fallback so the app still opens offline.
-const CACHE = "meflue-v10";
+const CACHE = "meflue-v11";
 const FILES = [
   "./",
   "./index.html",
@@ -13,7 +13,8 @@ const FILES = [
   "./manifest.json",
   "./assets/v1.png",
   "./assets/icon-192.png",
-  "./assets/icon-512.png"
+  "./assets/icon-512.png",
+  "./assets/icon-maskable-512.png"
 ];
 
 self.addEventListener("install", event => {
