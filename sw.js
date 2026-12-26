@@ -1,6 +1,6 @@
 // MEFLUE service worker: network-first, so updates show right away,
 // with cache fallback so the app still opens offline.
-const CACHE = "meflue-v16";
+const CACHE = "meflue-v19";
 const FILES = [
   "./",
   "./index.html",
@@ -13,6 +13,8 @@ const FILES = [
   "./nav.js",
   "./look.js",
   "./video.js",
+  "./reels.js",
+  "./profile.js",
   "./cloud.js",
   "./firebase-config.js",
   "./manifest.json",
@@ -44,7 +46,7 @@ self.addEventListener("fetch", event => {
   // never cache Firebase/Firestore network traffic, only our files and the SDK scripts
   if (url.origin !== location.origin && !url.hostname.endsWith("gstatic.com")) return;
   event.respondWith(
-    fetch(event.request)
+    fetch(url.origin === location.origin ? new Request(event.request, { cache: "no-store" }) : event.request)
       .then(response => {
         const copy = response.clone();
         caches.open(CACHE).then(cache => cache.put(event.request, copy));

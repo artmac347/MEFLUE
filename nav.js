@@ -23,6 +23,7 @@
     if (open("notifSheet")) out.push("notif");
     if (open("chatView")) out.push("chat");
     if (open("userPage")) out.push("user");
+    if (open("pfViewer")) out.push("pfv");
     return out;
   }
   const depth = () => (feedOn() ? layers().length + (curPage() && curPage() !== "home" ? 1 : 0) : 0);
@@ -59,6 +60,7 @@
       A.showPage(pageBeforeChat || "home");        // ...then return to where the chat was opened from
       return;
     }
+    if (l[0] === "pfv") { const b = document.querySelector("#pfViewer .pfv-back"); if (b) b.click(); return; }
     if (l[0] === "user") { const b = document.querySelector("#userPage .u-back"); if (b) b.click(); return; }
     const p = curPage();
     if (p && p !== "home") A.showPage("home");
