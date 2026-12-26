@@ -13,4 +13,4 @@ window.FIREBASE_CONFIG = {
 
 // Video uploads (Cloudinary free plan). Fill these in after creating your Cloudinary account + UNSIGNED upload preset.
 // Both values are public by design (they are not secrets). Leave blank to turn video uploads off.
-window.CLOUDINARY = { cloudName: "", uploadPreset: "" };
+window.CLOUDINARY = { cloudName: "xaug7fkv", uploadPreset: "meflue_unsigned" };
