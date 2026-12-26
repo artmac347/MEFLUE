@@ -75,6 +75,17 @@ function start() {
     signOut: () => signOut(auth),
     // ---------- email verification / forgot password ----------
     emailVerified: () => !!(user && user.emailVerified),
+    email: () => (user && user.email) || "",
+    resetPassword: async () => {
+      try { await sendPasswordResetEmail(auth, auth.currentUser.email); return true; }
+      catch (e) { alert(friendly(e)); return false; }
+    },
+    report: async text => {
+      try {
+        await addDoc(collection(db, "reports"), { uid: user.uid, message: String(text).slice(0, 500), createdAt: serverTimestamp() });
+        return true;
+      } catch (e) { alert(friendly(e)); return false; }
+    },
     resendVerification: async () => {
       try { await sendEmailVerification(auth.currentUser); return true; }
       catch (e) { alert(friendly(e)); return false; }
