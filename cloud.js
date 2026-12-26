@@ -28,7 +28,7 @@ function friendly(e) {
     "auth/too-many-requests": "Too many tries. Please wait a bit.",
     "auth/missing-email": "Type your email first.",
     "auth/unauthorized-domain": "This website is not authorized in Firebase (Authentication > Settings > Authorized domains).",
-    "permission-denied": "Not allowed. Kung hindi pa verified ang email mo, i-verify muna (may banner sa taas), tapos pindutin ang \"I've verified\"."
+    "permission-denied": "Action not allowed. Please verify your email first (see the banner at the top), then tap \"I've verified\"."
   };
   return map[e.code] || ("Something went wrong: " + (e.code || e.message));
 }
@@ -372,7 +372,7 @@ function start() {
       // huwag ipakita kung may account o wala (privacy); network/format errors lang ang sasabihin
       if (er.code === "auth/invalid-email" || er.code === "auth/network-request-failed" || er.code === "auth/too-many-requests") { alert(friendly(er)); return; }
     }
-    alert("Kung may account ang email na yan, nagpadala kami ng reset link. Check your inbox at Spam folder.");
+    alert("If an account exists for that email, we have sent a password reset link. Please check your inbox and spam folder.");
   });
 
   // Publish from the feed box

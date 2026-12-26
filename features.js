@@ -850,7 +850,7 @@
     const file = imgInput.files[0]; imgInput.value = "";
     if (!file) return;
     try { setComposeImage(await compressImage(file, 960, 190000)); }
-    catch (e) { alert("Hindi ma-load ang photo na yan. Try ibang picture."); }
+    catch (e) { alert("We could not load that photo. Please try a different picture."); }
   });
   prevX.addEventListener("click", () => setComposeImage(""));
   cAv.addEventListener("click", () => showPage("profile"));
@@ -885,8 +885,8 @@
     if (await cloud().resendVerification()) alert("Verification email sent. Check your inbox and Spam folder.");
   });
   vCheck.addEventListener("click", async () => {
-    if (await cloud().checkVerified()) { verified = true; updateVerifyBanner(); alert("Verified! Salamat. 💜"); }
-    else alert("Hindi pa verified. Buksan ang link sa email mo, tapos pindutin ulit ito.");
+    if (await cloud().checkVerified()) { verified = true; updateVerifyBanner(); alert("Your email is verified. Thank you! 💜"); }
+    else alert("Your email is not verified yet. Open the link we sent to your inbox, then tap this button again.");
   });
 
   // replace old nav / filter / bell buttons (removes their "coming soon" alerts)
@@ -948,25 +948,25 @@
     const btn = createElement("button", "post-btn", ""); btn.type = "button";
     anchor.after(h, note, btn);
     function paintSetting() {
-      if (typeof Notification === "undefined") { note.textContent = "Hindi supported ng browser/device na ito."; btn.hidden = true; return; }
+      if (typeof Notification === "undefined") { note.textContent = "Notifications are not supported on this browser or device."; btn.hidden = true; return; }
       btn.hidden = false;
       if (Notification.permission === "denied") {
-        note.textContent = "Naka-block. I-allow sa Chrome: ⋮ → Settings → Site settings → Notifications → MEFLUE.";
+        note.textContent = "Notifications are blocked. To allow them in Chrome: ⋮ → Settings → Site settings → Notifications → MEFLUE.";
         btn.hidden = true;
       } else if (Notification.permission === "granted") {
         note.textContent = notifOn()
-          ? "On ✓ — makakatanggap ka ng notification kapag may message, like, comment o follow habang nasa background ang app."
-          : "Naka-off.";
+          ? "On ✓ — you will be notified of new messages, reactions, comments and follows while the app is in the background."
+          : "Off.";
         btn.textContent = notifOn() ? "Turn off" : "Turn on";
       } else {
-        note.textContent = "I-on para may notification ka kahit nasa ibang app ka.";
+        note.textContent = "Turn on to get notified even when you are using another app.";
         btn.textContent = "🔔 Enable notifications";
       }
     }
     btn.addEventListener("click", async () => {
       if (Notification.permission === "granted") { save(NKEY, notifOn() ? "off" : "on"); paintSetting(); return; }
       const r = await Notification.requestPermission();
-      if (r === "granted") { save(NKEY, "on"); pushLocal("MEFLUE", "Naka-on na ang notifications! 💜", "test"); }
+      if (r === "granted") { save(NKEY, "on"); pushLocal("MEFLUE", "Notifications are now on! 💜", "test"); }
       paintSetting();
     });
     paintSetting();

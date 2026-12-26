@@ -405,7 +405,7 @@
     const f = fileIn.files[0]; fileIn.value = "";
     if (!f) return;
     try { openMaker(await A.compressImage(f, 900, 190000)); }
-    catch (e) { alert("Hindi ma-load ang photo na yan. Try ibang picture."); }
+    catch (e) { alert("We could not load that photo. Please try a different picture."); }
   });
   function openMaker(data) {
     const ov = el("div"); ov.id = "storyMake";

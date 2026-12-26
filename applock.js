@@ -1,6 +1,6 @@
-/* MEFLUE app lock: PIN + fingerprint / face (WebAuthn, galing sa phone mismo).
-   Proteksyon ito laban sa taong makakahawak ng phone mo habang naka-login ka.
-   Naka-save lang sa device na ito (localStorage); hindi napupunta sa server. */
+/* MEFLUE app lock: PIN + device fingerprint / face unlock (WebAuthn).
+   Protects the app if someone else holds your unlocked phone.
+   Saved only on this device (localStorage); nothing is sent to the server. */
 (function () {
   "use strict";
   const K_ON = "meflue_lock_on", K_PIN = "meflue_lock_pin", K_BIO = "meflue_lock_bio",
@@ -120,7 +120,7 @@
     const bio = el("button", "al-btn alt", "Use fingerprint / face"); bio.type = "button";
     bio.hidden = !ls.get(K_BIO);
     const forgot = el("button", "al-link", "Forgot PIN? Log out"); forgot.type = "button";
-    box.append(logo, el("h2", "", "MEFLUE is locked"), el("p", "", "Ilagay ang PIN mo para magpatuloy."), pin, msg, go, bio, forgot);
+    box.append(logo, el("h2", "", "MEFLUE is locked"), el("p", "", "Enter your PIN to continue."), pin, msg, go, bio, forgot);
     lockEl.append(box);
     document.body.append(lockEl);
 
@@ -128,17 +128,17 @@
     function tick() {
       const w = waitLeft();
       if (w > 0) {
-        go.disabled = pin.disabled = true; msg.textContent = "Sobrang daming maling PIN. Subukan ulit sa " + w + "s.";
+        go.disabled = pin.disabled = true; msg.textContent = "Too many incorrect attempts. Try again in " + w + "s.";
         clearTimeout(timer); timer = setTimeout(tick, 1000);
-      } else { go.disabled = pin.disabled = false; if (msg.textContent.startsWith("Sobrang")) msg.textContent = ""; }
+      } else { go.disabled = pin.disabled = false; if (msg.textContent.startsWith("Too many")) msg.textContent = ""; }
     }
     async function tryPin() {
       if (busy || waitLeft() > 0) return;
-      const v = pin.value.trim(); if (v.length < 4) { msg.textContent = "Hindi bababa sa 4 na numero."; return; }
+      const v = pin.value.trim(); if (v.length < 4) { msg.textContent = "PIN must be at least 4 digits."; return; }
       busy = true;
       try {
         if (await checkPin(v)) { ls.del(K_FAIL); clearTimeout(timer); unlock(); return; }
-        addFail(); pin.value = ""; msg.textContent = "Maling PIN."; tick();
+        addFail(); pin.value = ""; msg.textContent = "Incorrect PIN."; tick();
       } finally { busy = false; }
     }
     async function tryBio() {
@@ -149,7 +149,7 @@
     pin.addEventListener("input", () => { pin.value = pin.value.replace(/\D/g, ""); });
     bio.addEventListener("click", tryBio);
     forgot.addEventListener("click", () => {
-      if (!confirm("Mala-log out ka at buburahin ang lock sa device na ito. Kailangan mong mag-login ulit gamit ang email at password. Tuloy?")) return;
+      if (!confirm("You will be logged out and the app lock on this device will be removed. You will need to sign in again with your email and password. Continue?")) return;
       disableLock(); unlock();
       try { if (window.cloud && window.cloud.ready) window.cloud.signOut(); } catch (e) { /* ok */ }
     });
@@ -196,20 +196,20 @@
   }
   async function askPin(title, note) {
     for (;;) {
-      if (waitLeft() > 0) { alert("Sobrang daming maling PIN. Subukan ulit sa " + waitLeft() + "s."); return false; }
+      if (waitLeft() > 0) { alert("Too many incorrect attempts. Try again in " + waitLeft() + "s."); return false; }
       const r = await dialog(title, note, ["PIN"], "Confirm"); if (!r) return false;
       if (await checkPin(r.values[0])) { ls.del(K_FAIL); return true; }
-      addFail(); note = "Maling PIN. Subukan ulit.";
+      addFail(); note = "Incorrect PIN. Please try again.";
     }
   }
   async function newPin() {
-    let note = "Pumili ng 4 hanggang 8 na numero. Huwag gamitin ang birthday o 1234.";
+    let note = "Choose 4 to 8 digits. Avoid birthdays and easy patterns like 1234.";
     for (;;) {
-      const r = await dialog("Gumawa ng PIN", note, ["Bagong PIN", "Ulitin ang PIN"], "Save PIN"); if (!r) return null;
+      const r = await dialog("Create a PIN", note, ["New PIN", "Confirm PIN"], "Save PIN"); if (!r) return null;
       const [a, b] = r.values;
-      if (a.length < 4) { note = "Hindi bababa sa 4 na numero."; continue; }
-      if (a !== b) { note = "Hindi magkapareho ang dalawang PIN."; continue; }
-      if (/^(\d)\1+$/.test(a) || a === "1234" || a === "123456" || a === "0000") { note = "Masyadong madaling hulaan. Pumili ng iba."; continue; }
+      if (a.length < 4) { note = "PIN must be at least 4 digits."; continue; }
+      if (a !== b) { note = "The two PINs do not match."; continue; }
+      if (/^(\d)\1+$/.test(a) || a === "1234" || a === "123456" || a === "0000") { note = "That PIN is too easy to guess. Please choose another."; continue; }
       return a;
     }
   }
@@ -229,7 +229,7 @@
     b.addEventListener("click", () => { ls.set(K_DELAY, String(ms)); paintSettings(); });
     delayWrap.append(b);
   });
-  const delayNote = el("p", "", "Kailan mag-lock pagkalabas mo sa app:"); delayNote.style.cssText = "margin:12px 0 0;opacity:.75;font-size:.85rem";
+  const delayNote = el("p", "", "Lock the app after leaving it:"); delayNote.style.cssText = "margin:12px 0 0;opacity:.75;font-size:.85rem";
   const wrap = el("div"); wrap.append(note, toggle, bioBtn, pinBtn, delayNote, delayWrap);
   if (anchor) anchor.before(h, wrap);
 
@@ -237,8 +237,8 @@
   function paintSettings() {
     const on = lockOn();
     note.textContent = on
-      ? "On ✓ — hihingi ng PIN" + (ls.get(K_BIO) ? " o fingerprint/face" : "") + " kapag binuksan ang MEFLUE. Proteksyon ito sa device na ito lang."
-      : "Lagyan ng PIN (at fingerprint/face kung kaya ng phone mo) ang MEFLUE para hindi mabuksan ng iba.";
+      ? "On ✓ — MEFLUE will ask for your PIN" + (ls.get(K_BIO) ? " or fingerprint / face" : "") + " when you open it. This protects this device only."
+      : "Protect MEFLUE with a PIN (and fingerprint / face unlock if your phone supports it) so nobody else can open it.";
     toggle.textContent = on ? "Turn off" : "🔒 Turn on app lock";
     bioBtn.hidden = !on || !bioOK;
     bioBtn.textContent = ls.get(K_BIO) ? "Turn off fingerprint" : "Use fingerprint / face";
@@ -246,25 +246,25 @@
     delayWrap.querySelectorAll("button").forEach(b => b.classList.toggle("active", Number(b.dataset.ms) === delayMs()));
   }
   toggle.addEventListener("click", async () => {
-    if (lockOn()) { if (await askPin("Turn off app lock", "Ilagay ang PIN para i-off.")) disableLock(); return; }
+    if (lockOn()) { if (await askPin("Turn off app lock", "Enter your PIN to turn off app lock.")) disableLock(); return; }
     const p = await newPin(); if (!p) return;
     ls.set(K_PIN, await makePin(p)); ls.set(K_ON, "1"); ls.del(K_FAIL);
     paintSettings();
-    if (bioOK && confirm("Gusto mo bang gamitin din ang fingerprint / face ng phone mo?")) {
-      try { await bioEnroll(); } catch (e) { alert("Hindi na-set up ang fingerprint. PIN lang muna ang gagamitin."); }
+    if (bioOK && confirm("Would you also like to unlock with your fingerprint / face?")) {
+      try { await bioEnroll(); } catch (e) { alert("Fingerprint setup failed. Your PIN will be used for now."); }
       paintSettings();
     }
-    alert("Naka-on na ang app lock. 🔒");
+    alert("App lock is on. 🔒");
   });
   bioBtn.addEventListener("click", async () => {
-    if (ls.get(K_BIO)) { if (await askPin("Turn off fingerprint", "Ilagay ang PIN.")) { ls.del(K_BIO); paintSettings(); } return; }
-    try { await bioEnroll(); } catch (e) { alert("Hindi na-set up ang fingerprint. Siguraduhing may naka-set na fingerprint o screen lock sa phone mo."); }
+    if (ls.get(K_BIO)) { if (await askPin("Turn off fingerprint", "Enter your PIN.")) { ls.del(K_BIO); paintSettings(); } return; }
+    try { await bioEnroll(); } catch (e) { alert("Fingerprint setup failed. Make sure a fingerprint or screen lock is set up on your phone."); }
     paintSettings();
   });
   pinBtn.addEventListener("click", async () => {
-    if (!(await askPin("Change PIN", "Ilagay muna ang kasalukuyang PIN."))) return;
+    if (!(await askPin("Change PIN", "Enter your current PIN first."))) return;
     const p = await newPin(); if (!p) return;
-    ls.set(K_PIN, await makePin(p)); alert("Napalitan ang PIN.");
+    ls.set(K_PIN, await makePin(p)); alert("Your PIN has been changed.");
   });
   bioAvailable().then(v => { bioOK = v; paintSettings(); });
   paintSettings();
