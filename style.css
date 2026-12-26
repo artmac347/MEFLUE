@@ -1333,3 +1333,28 @@ textarea:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* ===== v3.4: Instagram-inspired look (own icons) ===== */
+.post-actions { border-top: 0; padding-top: 6px; gap: 2px; margin-top: 4px; }
+.post-actions .action-btn {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px;
+  font-size: 15px; font-weight: 600; color: var(--text); border-radius: 999px;
+}
+.post-actions .action-btn .mi { width: 26px; height: 26px; }
+.post-actions .action-btn.liked { color: #ff4d6d; }
+.post-actions .react-more { opacity: .8; }
+.post-actions .act-del { margin-left: auto; opacity: .75; }
+.post-actions .act-del .mi { width: 22px; height: 22px; }
+.react-sum { margin: 8px 2px 0; }
+
+.bottom-nav { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+.bottom-nav .nav-item { gap: 0; padding: 8px 0; border-radius: 22px; transition: background-color .18s ease; }
+.bottom-nav .nav-item small { display: none; }
+.bottom-nav .nav-item span { font-size: 26px; line-height: 1; display: grid; place-items: center; }
+.bottom-nav .nav-item span .mi { width: 27px; height: 27px; }
+.bottom-nav .nav-item.active:not(.create-nav) { background: rgba(255, 255, 255, .12); color: var(--text); }
+:root[data-theme="light"] .bottom-nav .nav-item.active:not(.create-nav) { background: rgba(0, 0, 0, .08); }
+.bottom-nav .nav-item .nav-avatar { width: 30px; height: 30px; border-radius: 50%; font-size: 14px; display: grid; place-items: center;
+  background: linear-gradient(135deg, #a855f7, #5424a1); color: #fff; font-weight: 700; background-size: cover; background-position: center; }
+.bottom-nav .nav-item.active .nav-avatar { box-shadow: 0 0 0 2px var(--text); }

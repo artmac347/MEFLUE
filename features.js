@@ -182,11 +182,12 @@
 
     const myR = post.myReact || (post.liked ? "❤️" : "");
     const likeBtn = createElement("button", myR ? "action-btn liked" : "action-btn",
-      `${!myR ? "♡" : (myR === "❤️" ? "♥" : myR)} ${post.likes} Likes`);
+      `${!myR ? "♡" : (myR === "❤️" ? "♥" : myR)} ${post.likes}`);
     const moreBtn = createElement("button", "action-btn react-more", "☺");
     moreBtn.type = "button"; moreBtn.setAttribute("aria-label", "Choose a reaction");
-    const commentBtn = createElement("button", "action-btn", `◯ ${post.comments.length} Comments`);
+    const commentBtn = createElement("button", "action-btn", `◯ ${post.comments.length}`);
     likeBtn.type = commentBtn.type = "button";
+    likeBtn.setAttribute("aria-label", "React"); commentBtn.setAttribute("aria-label", "Comments");
     const who = mine ? "your" : post.username + "'s";
     function doReact(emoji) {
       const was = myR;
@@ -209,8 +210,8 @@
     actions.append(likeBtn, moreBtn, commentBtn);
 
     if (mine) {
-      const del = createElement("button", "action-btn", "🗑 Delete");
-      del.type = "button";
+      const del = createElement("button", "action-btn act-del", "🗑");
+      del.type = "button"; del.setAttribute("aria-label", "Delete post");
       del.addEventListener("click", () => {
         if (!confirm("Delete this post?")) return;
         if (cloud()) { cloud().remove(post); log("🗑", "You deleted a post"); return; }
