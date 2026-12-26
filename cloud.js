@@ -45,7 +45,21 @@ function start() {
   const db = getFirestore(app);
   let user = null, unsubs = [], registering = false, warned = false;
 
-  const run = async fn => { try { await fn(); } catch (e) { alert(friendly(e)); } };
+  // Firestore sees the email_verified claim only after the ID token is refreshed. If an action is denied but the
+  // account IS verified, refresh the token silently and retry once before showing any message.
+  const freshToken = async () => {
+    const u = auth.currentUser; if (!u) return false;
+    try { await u.reload(); if (!u.emailVerified) return false; await u.getIdToken(true); return true; } catch (e) { return false; }
+  };
+  const run = async fn => {
+    try { await fn(); }
+    catch (e) {
+      if (e && e.code === "permission-denied" && await freshToken()) {
+        try { await fn(); MEFLUE.setVerified(true); return; } catch (e2) { e = e2; }
+      }
+      alert(friendly(e));
+    }
+  };
   // isang alert lang kahit sunod-sunod ang error ng listeners
   const report = e => {
     if (warned) return;
@@ -332,6 +346,8 @@ function start() {
     ensureProfile(u).catch(report);
     MEFLUE.afterLogin();
     MEFLUE.setVerified(!!u.emailVerified);
+    // sync the verified state + ID token right after login so Firestore Rules see email_verified
+    freshToken().then(ok => { if (ok) MEFLUE.setVerified(true); });
   }
 
   onAuthStateChanged(auth, u => {

@@ -24,7 +24,7 @@
 
   const css = el("style");
   css.textContent = `
-  #logoutBtn{display:none !important}
+  .profile-btns[hidden],#logoutBtn{display:none !important}
   #profilePage .profile-cover,#profilePage .profile-heading,#profilePage .profile-posts-heading{display:none !important}
   #profilePage .profile-main{padding:0 16px}
   .pf-bar{display:flex;align-items:center;gap:6px;padding:10px 0 4px}
@@ -93,7 +93,7 @@
   });
   pfBtns.append(shareBtn);
   info.after(pfBtns);
-  if (btns) btns.remove();
+  if (btns) btns.hidden = true; // keep it in the DOM: Settings > Log out clicks #logoutBtn inside it
 
   // ---- ☰ menu (Settings)
   const menu = el("div"); menu.id = "moreMenu"; menu.hidden = true; menu.setAttribute("role", "menu");
