@@ -2,6 +2,8 @@
    online profiles and follows).
    If firebase-config.js is not filled in, the app keeps running in local demo mode. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { initializeAppCheck, ReCaptchaV3Provider }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, deleteField, serverTimestamp }
@@ -20,19 +22,25 @@ function friendly(e) {
     "auth/invalid-credential": "Wrong email or password.",
     "auth/wrong-password": "Wrong email or password.",
     "auth/user-not-found": "No account with that email. Tap Register.",
-    "auth/weak-password": "Password must be at least 6 characters.",
+    "auth/weak-password": "Password is too weak. Use at least 8 characters.",
     "auth/invalid-email": "That email doesn't look right.",
     "auth/network-request-failed": "No internet connection.",
     "auth/too-many-requests": "Too many tries. Please wait a bit.",
     "auth/missing-email": "Type your email first.",
     "auth/unauthorized-domain": "This website is not authorized in Firebase (Authentication > Settings > Authorized domains).",
-    "permission-denied": "Not allowed. Check your Firestore rules."
+    "permission-denied": "Not allowed. Kung hindi pa verified ang email mo, i-verify muna (may banner sa taas), tapos pindutin ang \"I've verified\"."
   };
   return map[e.code] || ("Something went wrong: " + (e.code || e.message));
 }
 
 function start() {
   const app = initializeApp(cfg);
+  // App Check (libre): ang MEFLUE app mo lang ang makakagamit ng database. Kailangan ang appCheckSiteKey sa firebase-config.js
+  if (cfg.appCheckSiteKey) {
+    try {
+      initializeAppCheck(app, { provider: new ReCaptchaV3Provider(cfg.appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+    } catch (e) { console.warn("MEFLUE: App Check failed to start", e); }
+  }
   const auth = getAuth(app);
   const db = getFirestore(app);
   let user = null, unsubs = [], registering = false, warned = false;
@@ -73,7 +81,10 @@ function start() {
     },
     checkVerified: async () => {
       try { await auth.currentUser.reload(); } catch (e) { /* offline */ }
-      return !!(auth.currentUser && auth.currentUser.emailVerified);
+      const ok = !!(auth.currentUser && auth.currentUser.emailVerified);
+      // i-refresh ang token para makita ng Firestore Rules na verified na (email_verified)
+      if (ok) { try { await auth.currentUser.getIdToken(true); } catch (e) { /* offline */ } }
+      return ok;
     },
     create: (text, image) => run(() => {
       const data = {
@@ -323,6 +334,10 @@ function start() {
     e.preventDefault(); e.stopImmediatePropagation();
     if (!authForm.reportValidity()) return;
     const email = emailInput.value.trim(), pass = passwordInput.value;
+    if (currentMode === "register") {
+      if (pass.length < 8) { alert("Password must be at least 8 characters."); return; }
+      if (usernameInput.value.trim().length < 3) { alert("Username must be at least 3 characters."); return; }
+    }
     submitBtn.disabled = true;
     try {
       if (currentMode === "register") {

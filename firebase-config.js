@@ -6,5 +6,7 @@ window.FIREBASE_CONFIG = {
   storageBucket: "meflue.firebasestorage.app",
   messagingSenderId: "765565815573",
   appId: "1:765565815573:web:c39baeb0e0b141beaef71c",
-  measurementId: "G-0PJDGFDFEF"
+  measurementId: "G-0PJDGFDFEF",
+  // App Check (libre): ilagay dito ang reCAPTCHA v3 SITE key (hindi secret key). Iwang blanko kung wala pa.
+  appCheckSiteKey: ""
 };
