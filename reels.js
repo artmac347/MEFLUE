@@ -266,7 +266,9 @@
       document.querySelectorAll("#reelsPage video").forEach(x => { x.muted = muted; });
       document.querySelectorAll("#reelsPage .r-btn.snd").forEach(b => b.replaceChildren(svg(muted ? ICON.mute : ICON.vol)));
     });
-    side.append(likeBtn, cmtBtn, shareBtn, mute); r.append(side);
+    side.append(likeBtn, cmtBtn, shareBtn, mute);
+    if (!isMine(post) && post.uid && M.safety) side.append(M.safety.menuButton(post, "r-btn r-more-menu"));
+    r.append(side);
     entry.likeBtn = likeBtn; entry.cmtBtn = cmtBtn;
     paintLike(entry);
     cards.set(post.id, entry);

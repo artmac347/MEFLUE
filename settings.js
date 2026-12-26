@@ -172,11 +172,44 @@
     if (await c.resetPassword()) alert("Reset link sent. Check your inbox and spam folder.");
   } }));
   gAccount.add(row("out", "Log out", { noChev: true, onClick: () => { const b = $("logoutBtn"); if (b) b.click(); } }));
+  const delWrap = el("div");
+  const delPw = el("input"); delPw.type = "password"; delPw.placeholder = "Enter your password to confirm"; delPw.autocomplete = "current-password";
+  delPw.style.cssText = "width:100%;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;margin:8px 0;box-sizing:border-box";
+  const delBtn = btn("Delete my account permanently", async () => {
+    const c = cloud(); if (!c) return alert("Please log in online first.");
+    if (!delPw.value) return alert("Please enter your password.");
+    if (!confirm("This permanently deletes your account, posts, stories and profile. This cannot be undone. Continue?")) return;
+    delBtn.disabled = true;
+    const ok = await c.deleteAccount(delPw.value);
+    delBtn.disabled = false;
+    if (ok) { delPw.value = ""; alert("Your account has been deleted."); }
+  });
+  delBtn.style.cssText = "background:#e5484d;color:#fff;width:100%";
+  delWrap.append(el("p", "", "Deleting your account permanently removes your profile, posts, stories, follows and notifications. Messages you already sent stay with the people you sent them to. This cannot be undone."), delPw, delBtn);
+  gAccount.add(row("trash", "Delete account", { sub: "Permanently remove your account", danger: true, panel: delWrap }));
 
   // ---------- PRIVACY AND SECURITY ----------
   const gSec = group("shield", "Privacy and security", false);
   take(lockNode);
   if (lockNode) gSec.add(row("lock", "App lock", { sub: "PIN and fingerprint / face unlock", panel: lockNode }));
+  const blkList = el("div");
+  const blkRow = row("flag", "Blocked accounts", { sub: "People you blocked", panel: blkList, onOpen: () => paintBlocked() });
+  function paintBlocked() {
+    blkList.replaceChildren();
+    const ids = M.safety ? M.safety.blockedList() : [];
+    blkRow.sub.textContent = ids.length ? ids.length + " blocked" : "People you blocked";
+    if (!ids.length) { blkList.append(el("p", "", "You have not blocked anyone.")); return; }
+    ids.forEach(uid => {
+      const u = A.users()[uid] || {};
+      const line = el("div"); line.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0";
+      line.append(el("span", "", u.displayName || u.username || "User"));
+      line.append(btn("Unblock", async () => { await M.safety.unblock(uid); }, "post-btn"));
+      blkList.append(line);
+    });
+  }
+  gSec.add(blkRow);
+  if (M.safety) M.safety.onChange(paintBlocked);
+  paintBlocked();
 
   // ---------- PREFERENCES ----------
   const gPref = group("sliders", "Preferences", false);
@@ -203,6 +236,8 @@
     "Never share passwords, ID numbers or other private details.",
     "Accounts that break these rules may be limited or removed."
   ].forEach(t => rules.append(el("li", "", t)));
+  gHelp.add(row("doc", "Privacy Policy", { sub: "How we handle your data", noChev: false, onClick: () => window.open("privacy.html", "_blank", "noopener") }));
+  gHelp.add(row("doc", "Terms of Use", { sub: "Rules for using MEFLUE", noChev: false, onClick: () => window.open("terms.html", "_blank", "noopener") }));
   gHelp.add(row("doc", "Community guidelines", { sub: "How we keep MEFLUE friendly", panel: rules }));
   const about = el("div"); about.append(el("p", "", "MEFLUE v" + VERSION + " — Create, Connect, Grow."), el("p", "", "A creator-first community to share your work, find inspiration and grow together."));
   gHelp.add(row("info", "About MEFLUE", { sub: "Version " + VERSION, panel: about }));

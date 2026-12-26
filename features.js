@@ -170,6 +170,7 @@
     info.append(createElement("strong", "", dname(post.uid, post.username)),
       createElement("p", "", post.id > 1e12 ? ago(post.id) : post.time));
     header.append(avatar, info, mine ? createElement("span", "post-time", "You") : followBtn(post.username, post.uid));
+    if (!mine && post.uid && window.MEFLUE && window.MEFLUE.safety) header.append(window.MEFLUE.safety.menuButton(post));
     [avatar, info].forEach(el => {
       el.style.cursor = "pointer";
       el.addEventListener("click", () => openUser(post.uid));

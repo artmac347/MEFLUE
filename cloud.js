@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { initializeAppCheck, ReCaptchaV3Provider }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
-import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail }
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, deleteUser }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, query, orderBy, limit, where, onSnapshot, addDoc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, deleteField, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -103,6 +103,35 @@ function start() {
     resendVerification: async () => {
       try { await sendEmailVerification(auth.currentUser); return true; }
       catch (e) { alert(friendly(e)); return false; }
+    },
+    block: uid => run(() => setDoc(doc(db, "blocks", user.uid + "_" + uid), { blocker: user.uid, target: uid, createdAt: serverTimestamp() })),
+    unblock: uid => run(() => deleteDoc(doc(db, "blocks", user.uid + "_" + uid))),
+    // Permanently deletes the account and the data tied to it (posts, stories, follows, friends, blocks, notifications, profile).
+    // Chat messages stay with the other person. Needs the password again (Firebase requires a recent sign-in).
+    deleteAccount: async password => {
+      try {
+        const u = auth.currentUser;
+        if (!u || !u.email) throw new Error("not-signed-in");
+        await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, password));
+        const me = u.uid;
+        const wipe = async q => { const s = await getDocs(q); await Promise.all(s.docs.map(d => deleteDoc(d.ref))); };
+        await wipe(query(collection(db, "posts"), where("uid", "==", me)));
+        await wipe(query(collection(db, "stories"), where("uid", "==", me)));
+        await wipe(query(collection(db, "follows"), where("follower", "==", me)));
+        await wipe(query(collection(db, "friendRequests"), where("from", "==", me)));
+        await wipe(query(collection(db, "friendRequests"), where("to", "==", me)));
+        await wipe(query(collection(db, "friends"), where("members", "array-contains", me)));
+        await wipe(query(collection(db, "blocks"), where("blocker", "==", me)));
+        await wipe(query(collection(db, "notifications"), where("to", "==", me)));
+        await deleteDoc(doc(db, "users", me));
+        stopListening();
+        await deleteUser(u);
+        return true;
+      } catch (e) {
+        if (e && (e.code === "auth/wrong-password" || e.code === "auth/invalid-credential")) alert("Wrong password.");
+        else alert(friendly(e));
+        return false;
+      }
     },
     checkVerified: async () => {
       try { await auth.currentUser.reload(); } catch (e) { /* offline */ }
@@ -284,6 +313,11 @@ function start() {
     unsubs.push(onSnapshot(
       query(collection(db, "follows"), where("follower", "==", myUid)),
       snap => MEFLUE.setFollowing(snap.docs.map(d => d.data().target)), report));
+
+    // mga na-block ko
+    unsubs.push(onSnapshot(
+      query(collection(db, "blocks"), where("blocker", "==", myUid)),
+      snap => MEFLUE.setBlocked(snap.docs.map(d => d.data().target)), report));
 
     // mga notification ko
     unsubs.push(onSnapshot(
