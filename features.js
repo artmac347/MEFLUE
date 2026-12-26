@@ -1086,7 +1086,7 @@
     hooks, pages,
     api: {
       paint, ago, openUser, openChat, showPage, openSheet, closeSheet, compressImage, openNotifs, setFilter,
-      users: () => usersByUid, posts: () => posts, buildPost, notifs: () => notifs, unreadChats, following: () => following,
+      users: () => usersByUid, posts: () => posts, buildPost, openUid: () => openUid, notifs: () => notifs, unreadChats, following: () => following,
       toggleFollow, me: () => ({ name: activeUsername, profile: profileData })
     },
     setPosts(arr) { posts.length = 0; arr.forEach(p => posts.push(p)); refresh(); },

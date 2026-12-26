@@ -22,8 +22,8 @@
     if (open("composeSheet")) out.push("compose");
     if (open("notifSheet")) out.push("notif");
     if (open("chatView")) out.push("chat");
-    if (open("userPage")) out.push("user");
     if (open("pfViewer")) out.push("pfv");
+    if (open("userPage")) out.push("user");
     return out;
   }
   const depth = () => (feedOn() ? layers().length + (curPage() && curPage() !== "home" ? 1 : 0) : 0);

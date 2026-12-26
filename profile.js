@@ -56,7 +56,9 @@
   .pf-tile .pf-likes .mi{width:16px;height:16px}
   .pf-tile::after{content:"";position:absolute;inset:auto 0 0 0;height:38%;background:linear-gradient(transparent,rgba(0,0,0,.5));pointer-events:none}
   .pf-empty{grid-column:1/-1;text-align:center;padding:48px 20px;opacity:.7}
-  #pfViewer{position:fixed;inset:0;z-index:1050;background:var(--bg,#0e0a16);overflow-y:auto;overscroll-behavior:contain}
+  #userPage .profile-posts-heading{display:none !important}
+  #userPage .pf-grid{margin:12px -19px 0}
+  #pfViewer{position:fixed;inset:0;z-index:1200;background:var(--bg,#0e0a16);overflow-y:auto;overscroll-behavior:contain}
   #pfViewer[hidden]{display:none}
   #pfViewer .pfv-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;padding:10px 8px;background:var(--bg,#0e0a16);border-bottom:1px solid rgba(255,255,255,.1);font-weight:800;font-size:1.1rem}
   #pfViewer .pfv-back{width:42px;height:42px;border:0;background:none;color:var(--text,#fff);display:grid;place-items:center;cursor:pointer}
@@ -144,15 +146,15 @@
     if (keepScroll) viewer.scrollTop = sc;
     else { const t = list.querySelector('[data-pid="' + vStart + '"]'); if (t) viewer.scrollTop = t.offsetTop - 60; }
   }
-  function openViewer(id) {
-    vList = myPosts(); vStart = id; viewer.hidden = false; document.body.style.overflow = "hidden"; fillViewer(false);
+  function openViewer(id, list) {
+    vList = list || myPosts(); vStart = id; viewer.hidden = false; document.body.style.overflow = "hidden"; fillViewer(false);
   }
   function closeViewer() {
     viewer.hidden = true; viewer.replaceChildren(); document.body.style.overflow = "";
     viewer.querySelectorAll("video").forEach(v => v.pause());
   }
 
-  function tile(p) {
+  function tile(p, list) {
     const t = el("button", "pf-tile"); t.type = "button"; t.setAttribute("aria-label", "Open post");
     const vid = safeVideo(p.video), img = safePhoto(p.image);
     if (img) { const i = el("img", "pf-img"); i.src = img; i.alt = ""; i.loading = "lazy"; t.append(i); }
@@ -160,7 +162,7 @@
     else t.append(el("div", "pf-txt", (p.content || "").slice(0, 90)));
     if (vid) { const b = svg(ICON.play, "pf-badge"); t.append(b); }
     const lk = el("div", "pf-likes"); lk.append(svg(ICON.heart), document.createTextNode(String(p.likes || 0))); t.append(lk);
-    t.addEventListener("click", () => openViewer(p.id));
+    t.addEventListener("click", () => openViewer(p.id, list));
     return t;
   }
 
@@ -181,6 +183,21 @@
       if (vs !== fillViewer.sig) { fillViewer.sig = vs; fillViewer(true); }
     } else fillViewer.sig = "";
   }
+  // other people's profiles: same grid inside the user page
+  function enhanceUser() {
+    const pg = $("userPage"); if (!pg || pg.hidden) return;
+    const box = pg.querySelector(".my-posts-container");
+    if (!box || box.querySelector(".pf-grid")) return;
+    const uid = A.openUid && A.openUid(); if (!uid) return;
+    const l = A.posts().filter(p => p.uid === uid).sort((a, b) => (b.id || 0) - (a.id || 0));
+    const g = el("div", "pf-grid");
+    if (!l.length) g.append(el("div", "pf-empty", "No posts yet."));
+    else l.forEach(p => g.append(tile(p, l)));
+    box.replaceChildren(g);
+  }
+  new MutationObserver(enhanceUser).observe(document.body, { childList: true, subtree: true });
+  M.hooks.push(enhanceUser);
+
   // script.js's own renderProfile rewrites #myPostsContainer on every call, so re-render after the hooks
   M.hooks.push(() => { sig = ""; render(); });
   render();
