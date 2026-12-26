@@ -9,6 +9,7 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const cloud = () => (window.cloud && window.cloud.ready ? window.cloud : null);
   const me = () => (cloud() ? cloud().uid() : null);
+  const safeVideo = s => (typeof s === "string" && s.length < 300 && /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/video\/upload\/[A-Za-z0-9_\/.,%-]+\.mp4$/.test(s)) ? s : "";
   const safeImg = s => (typeof s === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s)) ? s : "";
   const DAY = 86400000;
   const nm = uid => { const u = A.users()[uid] || {}; return u.displayName || u.username || "User"; };
@@ -398,26 +399,40 @@
   }
 
   // create
-  const fileIn = el("input"); fileIn.type = "file"; fileIn.accept = "image/*"; fileIn.hidden = true;
+  const fileIn = el("input"); fileIn.type = "file"; fileIn.accept = "image/*,video/*"; fileIn.hidden = true;
   document.body.append(fileIn);
   function pickStoryPhoto() { fileIn.click(); }
   fileIn.addEventListener("change", async () => {
     const f = fileIn.files[0]; fileIn.value = "";
     if (!f) return;
-    try { openMaker(await A.compressImage(f, 900, 190000)); }
-    catch (e) { alert("We could not load that photo. Please try a different picture."); }
+    try {
+      if (/^video\//.test(f.type || "")) {
+        if (!M.video) throw new Error("Video is not available.");
+        const r = await M.video.prepare(f);
+        openMaker(r.poster, r.file);
+      } else openMaker(await A.compressImage(f, 900, 190000));
+    } catch (e) { alert(/photo|picture/.test(e.message) ? e.message : (e.message && !/^(Failed|Cannot|undefined)/.test(e.message) ? e.message : "We could not load that file. Please try a different one.")); }
   });
-  function openMaker(data) {
+  function openMaker(data, vfile) {
     const ov = el("div"); ov.id = "storyMake";
     const box = el("div", "sm-box");
     const im = el("img"); im.src = data; im.alt = "Story preview";
     const cap = el("input"); cap.type = "text"; cap.maxLength = 100; cap.placeholder = "Add a caption (optional)";
     const act = el("div", "sm-act");
     const cancel = el("button", "", "Cancel"); cancel.type = "button";
-    const go = el("button", "go", "Share to story"); go.type = "button";
+    const go = el("button", "go", "Share to story");
+    if (vfile) im.style.opacity = ".85"; go.type = "button";
     act.append(cancel, go); box.append(el("strong", "", "New story (24 hours)"), im, cap, act); ov.append(box);
     cancel.onclick = () => ov.remove();
-    go.onclick = async () => { go.disabled = true; await cloud().addStory(data, cap.value.trim()); ov.remove(); };
+    go.onclick = async () => {
+      go.disabled = true;
+      try {
+        let vurl = "";
+        if (vfile) vurl = await M.video.upload(vfile, p => { go.textContent = "Uploading… " + p + "%"; });
+        await cloud().addStory(data, cap.value.trim(), vurl);
+        ov.remove();
+      } catch (er) { alert(er.message || "Upload failed. Please try again."); go.disabled = false; go.textContent = "Share to story"; }
+    };
     document.body.append(ov);
   }
 
@@ -443,7 +458,10 @@
       const g = gs[gi], s = g.list[si2];
       box.replaceChildren();
       markSeen(s.id);
-      const im = el("img", "sv-img"); im.src = safeImg(s.image); im.alt = "Story";
+      const vurl = safeVideo(s.video);
+      let im;
+      if (vurl) { im = el("video", "sv-img"); im.src = vurl; im.poster = safeImg(s.image); im.autoplay = true; im.muted = true; im.playsInline = true; }
+      else { im = el("img", "sv-img"); im.src = safeImg(s.image); im.alt = "Story"; }
       const bars = el("div", "sv-bars");
       g.list.forEach((_, i) => { const b = el("div", "sv-bar" + (i < si2 ? " done" : "")); b.append(el("i")); bars.append(b); if (i === si2) b.classList.add("pre"); });
       const head = el("div", "sv-head");
@@ -462,8 +480,19 @@
       if (s.caption) box.append(el("div", "sv-cap", s.caption));
       // run progress bar
       const cur = bars.children[si2];
-      requestAnimationFrame(() => requestAnimationFrame(() => cur.classList.add("run")));
-      sv.timer = setTimeout(next, 5000);
+      if (vurl) {
+        const startBar = () => { cur.firstChild.style.transitionDuration = Math.min(im.duration || 15, 30) + "s"; cur.classList.add("run"); };
+        im.addEventListener("loadedmetadata", () => { clearTimeout(sv.timer); sv.timer = setTimeout(next, (Math.min(im.duration || 15, 30) + 1) * 1000); });
+        im.addEventListener("playing", startBar, { once: true });
+        im.addEventListener("ended", next);
+        sv.timer = setTimeout(next, 35000);
+        const mute = el("button", "sv-btn", "🔇"); mute.type = "button"; mute.setAttribute("aria-label", "Sound");
+        mute.onclick = () => { im.muted = !im.muted; mute.textContent = im.muted ? "🔇" : "🔊"; };
+        head.insertBefore(mute, head.lastChild);
+      } else {
+        requestAnimationFrame(() => requestAnimationFrame(() => cur.classList.add("run")));
+        sv.timer = setTimeout(next, 5000);
+      }
     }
     function next() {
       if (!sv) return;

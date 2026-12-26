@@ -18,6 +18,7 @@
   const dname = (uid, fallback) => (uid && usersByUid[uid] && usersByUid[uid].displayName) || fallback;
   const fkey = p => (cloud() && p.uid) ? p.uid : p.username;
   // Larawan galing sa ibang user: JPEG data URL lang ang tinatanggap
+  const safeVideo = s => (typeof s === "string" && s.length < 300 && /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/video\/upload\/[A-Za-z0-9_\/.,%-]+\.mp4$/.test(s)) ? s : "";
   const safePhoto = s => (typeof s === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s)) ? s : "";
 
   function ago(ts) {
@@ -154,6 +155,11 @@
     .action-btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}`;
   document.head.append(rcss);
 
+  // only one video plays at a time
+  document.addEventListener("play", ev => {
+    document.querySelectorAll("video.post-video").forEach(v => { if (v !== ev.target) v.pause(); });
+  }, true);
+
   // ---------- post card ----------
   function buildPost(post) {
     const mine = (cloud() && post.uid) ? post.uid === cloud().uid() : post.username === activeUsername;
@@ -171,9 +177,14 @@
 
     const content = createElement("div", "post-content", post.content);
     if (!post.content) content.hidden = true;
-    const pimg = safePhoto(post.image);
+    const pimg = safePhoto(post.image), pvid = safeVideo(post.video);
     let imgEl = null;
-    if (pimg) {
+    if (pvid) {
+      imgEl = createElement("video", "post-video");
+      imgEl.src = pvid; imgEl.controls = true; imgEl.playsInline = true; imgEl.preload = "none";
+      if (pimg) imgEl.poster = pimg;
+      imgEl.setAttribute("aria-label", "Post video");
+    } else if (pimg) {
       imgEl = createElement("img", "post-image");
       imgEl.src = pimg; imgEl.alt = "Post photo"; imgEl.loading = "lazy";
       imgEl.addEventListener("click", () => openLightbox(pimg));

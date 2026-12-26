@@ -10,3 +10,7 @@ window.FIREBASE_CONFIG = {
   // App Check (libre): ilagay dito ang reCAPTCHA v3 SITE key (hindi secret key). Iwang blanko kung wala pa.
   appCheckSiteKey: ""
 };
+
+// Video uploads (Cloudinary free plan). Fill these in after creating your Cloudinary account + UNSIGNED upload preset.
+// Both values are public by design (they are not secrets). Leave blank to turn video uploads off.
+window.CLOUDINARY = { cloudName: "", uploadPreset: "" };

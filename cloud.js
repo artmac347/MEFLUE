@@ -97,12 +97,13 @@ function start() {
       if (ok) { try { await auth.currentUser.getIdToken(true); } catch (e) { /* offline */ } }
       return ok;
     },
-    create: (text, image) => run(() => {
+    create: (text, image, video) => run(() => {
       const data = {
         uid: user.uid, username: activeUsername, content: text || "",
         likedBy: [], comments: [], createdAt: serverTimestamp()
       };
-      if (image) data.image = image;   // JPEG data URL (na-compress na)
+      if (image) data.image = image;   // JPEG data URL (compressed; poster for videos)
+      if (video) data.video = video;   // Cloudinary video URL
       return addDoc(collection(db, "posts"), data);
     }),
     toggleLike: post => run(async () => {
@@ -142,10 +143,14 @@ function start() {
 
 
     // ---------- stories (24 oras) ----------
-    addStory: (image, caption) => run(() => addDoc(collection(db, "stories"), {
-      uid: user.uid, username: activeUsername.slice(0, 30), image,
-      caption: String(caption || "").slice(0, 100), createdAt: serverTimestamp()
-    })),
+    addStory: (image, caption, video) => run(() => {
+      const data = {
+        uid: user.uid, username: activeUsername.slice(0, 30), image,
+        caption: String(caption || "").slice(0, 100), createdAt: serverTimestamp()
+      };
+      if (video) data.video = video;
+      return addDoc(collection(db, "stories"), data);
+    }),
     deleteStory: id => run(() => deleteDoc(doc(db, "stories", id))),
 
     // ---------- friend requests ----------
@@ -236,7 +241,7 @@ function start() {
           return {
             id: x.createdAt ? x.createdAt.toMillis() : Date.now(),
             _id: d.id, uid: x.uid, username: x.username, time: "",
-            content: x.content, image: x.image || "", likes: likedBy.length,
+            content: x.content, image: x.image || "", video: x.video || "", likes: likedBy.length,
             liked: user ? likedBy.includes(user.uid) : false,
             reacts: x.reacts || {},
             myReact: (user && x.reacts && x.reacts[user.uid]) || "",
@@ -290,7 +295,7 @@ function start() {
       query(collection(db, "stories"), orderBy("createdAt", "desc"), limit(60)),
       snap => {
         const arr = snap.docs.map(d => { const x = d.data();
-          return { id: d.id, uid: x.uid, username: x.username, image: x.image, caption: x.caption || "", at: ms(x.createdAt) }; });
+          return { id: d.id, uid: x.uid, username: x.username, image: x.image, video: x.video || "", caption: x.caption || "", at: ms(x.createdAt) }; });
         MEFLUE.setStories(arr);
         // linisin ang sarili kong expired stories
         arr.filter(s => s.uid === myUid && Date.now() - s.at > 86400000)
