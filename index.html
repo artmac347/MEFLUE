@@ -14,10 +14,22 @@
 
   <title>MEFLUE - Connect & Share</title>
   <script>try{if(localStorage.getItem("meflue_lock_on")==="1"&&localStorage.getItem("meflue_lock_pin"))document.documentElement.classList.add("locked")}catch(e){}</script>
+  <script>try{if(localStorage.getItem("meflue_session")==="1")document.documentElement.classList.add("restoring")}catch(e){}</script>
+  <style>
+    #bootSplash{display:none;position:fixed;inset:0;z-index:2000;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0e0a16;color:#ece6f7;text-align:center;padding:24px}
+    html.restoring #bootSplash{display:flex}
+    html.restoring #authScreen{display:none !important}
+    #bootSplash .bs-logo{width:84px;height:84px;border-radius:22px;background:linear-gradient(135deg,#7c3aed,#2563eb);display:grid;place-items:center;font-size:2.2rem;font-weight:800;animation:bsPulse 1.4s ease-in-out infinite}
+    #bootSplash .bs-bar{width:140px;height:4px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+    #bootSplash .bs-bar::after{content:"";display:block;width:40%;height:100%;background:#a855f7;animation:bsSlide 1.1s ease-in-out infinite}
+    #bootSplash button{margin-top:6px;padding:10px 18px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:none;color:inherit;font-size:.95rem}
+    @keyframes bsPulse{50%{transform:scale(1.06)}} @keyframes bsSlide{0%{margin-left:-40%}100%{margin-left:100%}}
+  </style>
   <style>html.locked body > *:not(#appLock):not(#appLockDlg){visibility:hidden}</style>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="bootSplash" role="status" aria-live="polite"><div class="bs-logo">M</div><div class="bs-bar"></div><div class="bs-msg">Opening MEFLUE…</div></div>
 
   <!-- AUTH SCREEN -->
   <main class="auth-container" id="authScreen">
@@ -356,6 +368,7 @@
   <script src="reels.js"></script>
   <script src="profile.js"></script>
   <script src="safety.js"></script>
+  <script src="net.js"></script>
   <script type="module" src="cloud.js"></script>
   <script>
     if ("serviceWorker" in navigator) {

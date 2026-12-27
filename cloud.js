@@ -384,9 +384,12 @@ function start() {
     freshToken().then(ok => { if (ok) MEFLUE.setVerified(true); });
   }
 
+  const release = () => document.documentElement.classList.remove("restoring");
   onAuthStateChanged(auth, u => {
     if (registering) return;
-    if (u) { enter(u); return; }
+    if (u) { try { localStorage.setItem("meflue_session", "1"); } catch (e) { /* ignore */ } enter(u); release(); return; }
+    try { localStorage.removeItem("meflue_session"); } catch (e) { /* ignore */ }
+    release();
     user = null;
     stopListening();
     MEFLUE.reset();

@@ -1,6 +1,6 @@
 // MEFLUE service worker: network-first, so updates show right away,
 // with cache fallback so the app still opens offline.
-const CACHE = "meflue-v20";
+const CACHE = "meflue-v21";
 const FILES = [
   "./",
   "./index.html",
@@ -16,6 +16,9 @@ const FILES = [
   "./reels.js",
   "./profile.js",
   "./safety.js",
+  "./net.js",
+  "./privacy.html",
+  "./terms.html",
   "./cloud.js",
   "./firebase-config.js",
   "./manifest.json",
@@ -44,16 +47,34 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  // never cache Firebase/Firestore network traffic, only our files and the SDK scripts
-  if (url.origin !== location.origin && !url.hostname.endsWith("gstatic.com")) return;
-  event.respondWith(
-    fetch(url.origin === location.origin ? new Request(event.request, { cache: "no-store" }) : event.request)
-      .then(response => {
+  const same = url.origin === location.origin;
+  // never cache Firebase/Firestore network traffic, only our files and the Firebase SDK scripts
+  if (!same && !url.hostname.endsWith("gstatic.com")) return;
+
+  // Firebase SDK files are versioned (immutable): cache first, so a weak signal never delays startup.
+  if (!same) {
+    event.respondWith(
+      caches.match(event.request).then(hit => hit || fetch(event.request).then(response => {
         const copy = response.clone();
         caches.open(CACHE).then(cache => cache.put(event.request, copy));
         return response;
-      })
-      .catch(() => caches.match(event.request))
+      }))
+    );
+    return;
+  }
+
+  // Our own files: network first (updates show right away) but give up after 3 s and use the cache,
+  // so lag or weak signal does not leave a blank or login screen waiting.
+  const net = fetch(new Request(event.request, { cache: "no-store" })).then(response => {
+    const copy = response.clone();
+    caches.open(CACHE).then(cache => cache.put(event.request, copy));
+    return response;
+  });
+  const timeout = new Promise(res => setTimeout(() => res(null), 3000));
+  event.respondWith(
+    caches.match(event.request).then(hit =>
+      hit ? Promise.race([net.catch(() => null), timeout]).then(r => r || hit) : net
+    ).catch(() => caches.match(event.request))
   );
 });
 

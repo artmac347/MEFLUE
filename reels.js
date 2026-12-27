@@ -76,6 +76,9 @@
   .reel .r-play{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .15s}
   .reel .r-play .mi{width:76px;height:76px;color:#fff;filter:drop-shadow(0 2px 10px rgba(0,0,0,.6))}
   .reel.paused .r-play{opacity:.9}
+  .reel .r-spin{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;animation:rSpin .8s linear infinite;opacity:0;pointer-events:none;transition:opacity .2s}
+  .reel.buffering .r-spin{opacity:1}
+  @keyframes rSpin{to{transform:rotate(360deg)}}
   .reel .r-prog{position:absolute;left:0;bottom:0;height:3px;width:0;background:#fff;pointer-events:none}
   .reel .r-prog-bg{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.25);pointer-events:none}
   .reels-empty{height:100%;display:grid;place-items:center;text-align:center;color:#cbbfe0;padding:30px;line-height:1.5;white-space:pre-line}
@@ -224,7 +227,13 @@
     const playIc = el("div", "r-play"); playIc.append(svg(ICON.play));
     const prog = el("div", "r-prog"), progBg = el("div", "r-prog-bg");
     v.addEventListener("timeupdate", () => { if (v.duration) prog.style.width = (v.currentTime / v.duration * 100) + "%"; });
-    r.append(v, el("div", "r-shade"), playIc, progBg, prog);
+    const spin = el("div", "r-spin");
+    let bt = 0;
+    const bufOn = () => { clearTimeout(bt); bt = setTimeout(() => r.classList.add("buffering"), 350); };
+    const bufOff = () => { clearTimeout(bt); r.classList.remove("buffering"); };
+    ["waiting", "stalled", "seeking"].forEach(ev => v.addEventListener(ev, bufOn));
+    ["playing", "canplay", "pause", "ended", "error"].forEach(ev => v.addEventListener(ev, bufOff));
+    r.append(v, el("div", "r-shade"), playIc, spin, progBg, prog);
     r.addEventListener("click", e => {
       if (e.target.closest(".r-btn,.r-user,.r-follow,.r-more,.r-cap")) return;
       if (v.paused) { v.play().catch(() => {}); r.classList.remove("paused"); } else { v.pause(); r.classList.add("paused"); }
