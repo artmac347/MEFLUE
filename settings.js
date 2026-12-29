@@ -75,6 +75,9 @@
   .st-status{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.8rem;font-weight:700;background:rgba(255,184,0,.18);color:#ffb800}
   .st-status.ok{background:rgba(46,204,113,.18);color:#2ecc71}
   .st-panel h3{display:none}
+  .btn-spin{opacity:.85;pointer-events:none}
+  .btn-spin::before{content:"";display:inline-block;width:14px;height:14px;margin-right:8px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:btnSpin .7s linear infinite;vertical-align:-2px}
+  @keyframes btnSpin{to{transform:rotate(360deg)}}
   `;
   document.head.append(css);
 
@@ -203,12 +206,30 @@
       const u = A.users()[uid] || {};
       const line = el("div"); line.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0";
       line.append(el("span", "", u.displayName || u.username || "User"));
-      line.append(btn("Unblock", async () => { await M.safety.unblock(uid); }, "post-btn"));
+      line.append(btn("Unblock", async ev => {
+        const b = ev.currentTarget;
+        if (b.disabled) return;
+        b.disabled = true; b.classList.add("btn-spin"); b.textContent = "Unblocking…";
+        try { await M.safety.unblock(uid); } catch (e) { /* cloud.js already shows the error */ }
+        // pag nagtagumpay, mapapalitan ang listahan; kung hindi, ibalik ang button
+        setTimeout(() => { if (b.isConnected) { b.disabled = false; b.classList.remove("btn-spin"); b.textContent = "Unblock"; } }, 2500);
+      }, "post-btn"));
       blkList.append(line);
     });
   }
   gSec.add(blkRow);
-  if (M.safety) M.safety.onChange(paintBlocked);
+  // safety.js ay naglo-load PAGKATAPOS ng settings.js, kaya hintayin muna bago mag-subscribe
+  let safetyHooked = false;
+  function hookSafety() {
+    if (safetyHooked || !M.safety) return;
+    safetyHooked = true;
+    M.safety.onChange(paintBlocked);
+    paintBlocked();
+  }
+  hookSafety();
+  document.addEventListener("DOMContentLoaded", hookSafety);
+  window.addEventListener("load", hookSafety);
+  M.hooks.push(hookSafety);
   paintBlocked();
 
   // ---------- PREFERENCES ----------
