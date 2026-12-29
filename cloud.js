@@ -30,6 +30,10 @@ function friendly(e) {
     "auth/unauthorized-domain": "This website is not authorized in Firebase (Authentication > Settings > Authorized domains).",
     "permission-denied": "Action not allowed. Please verify your email first (see the banner at the top), then tap \"I've verified\"."
   };
+  // Verified account but still denied: the problem is not the email. Say so instead of the misleading banner text.
+  if (e.code === "permission-denied" && window.__meflueVerified && window.__meflueVerified()) {
+    return "This action was refused by the server rules (permission-denied). Please reload the app and try again. If it keeps happening, the latest Firestore rules may not be published yet.";
+  }
   return map[e.code] || ("Something went wrong: " + (e.code || e.message));
 }
 
@@ -44,6 +48,7 @@ function start() {
   const auth = getAuth(app);
   const db = getFirestore(app);
   let user = null, unsubs = [], registering = false, warned = false;
+  window.__meflueVerified = () => !!(auth.currentUser && auth.currentUser.emailVerified);
 
   // Firestore sees the email_verified claim only after the ID token is refreshed. If an action is denied but the
   // account IS verified, refresh the token silently and retry once before showing any message.
