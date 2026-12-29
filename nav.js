@@ -23,6 +23,7 @@
     if (open("notifSheet")) out.push("notif");
     if (open("chatView")) out.push("chat");
     if (open("pfViewer")) out.push("pfv");
+    if (open("adminPage")) out.push("admin");
     if (open("userPage")) out.push("user");
     return out;
   }
@@ -60,6 +61,7 @@
       A.showPage(pageBeforeChat || "home");        // ...then return to where the chat was opened from
       return;
     }
+    if (l[0] === "admin") { const b = document.querySelector("#adminPage .ad-back"); if (b) b.click(); return; }
     if (l[0] === "pfv") { const b = document.querySelector("#pfViewer .pfv-back"); if (b) b.click(); return; }
     if (l[0] === "user") { const b = document.querySelector("#userPage .u-back"); if (b) b.click(); return; }
     const p = curPage();

@@ -1,6 +1,6 @@
 // MEFLUE service worker: network-first, so updates show right away,
 // with cache fallback so the app still opens offline.
-const CACHE = "meflue-v21";
+const CACHE = "meflue-v22";
 const FILES = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const FILES = [
   "./social.js",
   "./applock.js",
   "./settings.js",
+  "./admin.js",
   "./nav.js",
   "./look.js",
   "./video.js",

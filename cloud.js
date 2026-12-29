@@ -100,6 +100,24 @@ function start() {
         return true;
       } catch (e) { alert(friendly(e)); return false; }
     },
+    // ---------- ADMIN (kailangan ng admins/<uid> document sa Firestore) ----------
+    isAdmin: async () => {
+      try { const s = await getDoc(doc(db, "admins", user.uid)); return s.exists(); } catch (e) { return false; }
+    },
+    adminReports: async () => {
+      const s = await getDocs(query(collection(db, "reports"), orderBy("createdAt", "desc"), limit(100)));
+      return s.docs.map(d => ({ id: d.id, uid: d.data().uid, message: d.data().message || "", ts: ms(d.data().createdAt) }));
+    },
+    adminGetPost: async id => {
+      const s = await getDoc(doc(db, "posts", id));
+      return s.exists() ? s.data() : null;
+    },
+    adminDeletePost: async id => {
+      try { await deleteDoc(doc(db, "posts", id)); return true; } catch (e) { alert(friendly(e)); return false; }
+    },
+    adminDeleteReport: async id => {
+      try { await deleteDoc(doc(db, "reports", id)); return true; } catch (e) { alert(friendly(e)); return false; }
+    },
     resendVerification: async () => {
       try { await sendEmailVerification(auth.currentUser); return true; }
       catch (e) { alert(friendly(e)); return false; }
